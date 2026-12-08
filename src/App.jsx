@@ -526,14 +526,15 @@ export default function App() {
       )}
 
       {/* PAGRINDINIS TURINYS */}
-      <main className="flex-1 overflow-y-auto relative">
-        {/* --- ŽEMĖLAPIS --- */}
+      <main className="flex-1 min-h-0 overflow-y-auto relative flex flex-col">
+       {/* --- ŽEMĖLAPIS --- */}
         {activeTab === 'MAP' && (
-          <div className="h-full w-full relative">
+          <div className="flex-1 w-full relative" style={{ minHeight: '360px' }}>
             <MapContainer
-              center={[profile.lat, profile.lng]}
+              center={[userLat, userLng]}
               zoom={15}
               zoomControl={false}
+              style={{ height: '100%', width: '100%', minHeight: '360px' }}
               className="h-full w-full z-10"
             >
               <TileLayer
