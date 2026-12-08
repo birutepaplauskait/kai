@@ -578,7 +578,7 @@ export default function App() {
 
       {/* PAGRINDINIS TURINYS */}
       <main className="flex-1 min-h-0 overflow-y-auto relative flex flex-col">
-        {/* --- ŽEMĖLAPIS --- */}
+        {/* --- ŽEMĖLAPIS (TIK UŽSIĖMIMAI / SKELBIMAI) --- */}
         {activeTab === 'MAP' && (
           <div className="flex-1 w-full relative" style={{ minHeight: '360px' }}>
             <MapContainer
@@ -589,30 +589,19 @@ export default function App() {
               className="h-full w-full z-10"
             >
               <TileLayer
-  attribution="&copy; OpenStreetMap contributors"
-  url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
-/>
+                attribution="&copy; OpenStreetMap contributors"
+                url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+              />
               <RecenterMap lat={userLat} lng={userLng} />
 
+              {/* Paieškos spindulio apskritimas */}
               <Circle
                 center={[userLat, userLng]}
                 radius={maxDistance}
                 pathOptions={{ color: '#F97316', fillColor: '#F97316', fillOpacity: 0.08, weight: 1 }}
               />
 
-              <Marker position={[userLat, userLng]} icon={createCustomIcon('#1C1917', 'AŠ')}>
-                <Popup>Jūsų buvimo vieta</Popup>
-              </Marker>
-
-              {otherNeighbors.map((n) => (
-                <Marker
-                  key={n.id}
-                  position={[Number(n.lat), Number(n.lng)]}
-                  icon={createCustomIcon('#F97316', n.full_name?.[0] || 'K')}
-                  eventHandlers={{ click: () => setSelectedNeighbor(n) }}
-                />
-              ))}
-
+              {/* Tik užsiėmimų / skelbimų taškai */}
               {filteredPosts.map((p) => (
                 <Marker
                   key={p.id}
@@ -629,7 +618,8 @@ export default function App() {
                 </Marker>
               ))}
             </MapContainer>
-
+          </div>
+        )}
             {selectedNeighbor && (
               <div className="absolute bottom-4 left-4 right-4 bg-white p-4 rounded-3xl shadow-xl z-20 flex items-center justify-between border border-stone-100">
                 <div className="flex items-center gap-3">
