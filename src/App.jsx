@@ -1,43 +1,49 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { supabase } from './supabaseClient';
-import { APIProvider, Map, AdvancedMarker, Pin } from '@vis.gl/react-google-maps';
+import { MapContainer, TileLayer, Marker, Popup, Circle, useMap } from 'react-leaflet';
+import L from 'leaflet';
 import {
-  MapPin,
-  MessageSquare,
-  Plus,
-  Send,
-  LogOut,
-  SlidersHorizontal,
-  Navigation,
-  X
+  MapPin, MessageSquare, Users, Newspaper, Plus, User, Send,
+  LogOut, SlidersHorizontal, Navigation, Check, X, Sparkles
 } from 'lucide-react';
 
+// --- PAGALBINĖS FUNKCIJOS ---
+
+// Tikro atstumo metrais skaičiavimas tarp dviejų GPS taškų
 function getDistanceMeters(lat1, lon1, lat2, lon2) {
   if (!lat1 || !lon1 || !lat2 || !lon2) return 0;
   const R = 6371e3;
-  const p1 = (Number(lat1) * Math.PI) / 180;
-  const p2 = (Number(lat2) * Math.PI) / 180;
-  const dp = ((Number(lat2) - Number(lat1)) * Math.PI) / 180;
-  const dl = ((Number(lon2) - Number(lon1)) * Math.PI) / 180;
+  const p1 = (lat1 * Math.PI) / 180;
+  const p2 = (lat2 * Math.PI) / 180;
+  const dp = ((lat2 - lat1) * Math.PI) / 180;
+  const dl = ((lon2 - lon1) * Math.PI) / 180;
   const a =
     Math.sin(dp / 2) * Math.sin(dp / 2) +
     Math.cos(p1) * Math.cos(p2) * Math.sin(dl / 2) * Math.sin(dl / 2);
   return Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
 }
 
-const ALL_INTERESTS = [
-  'Kava',
-  'Šunys',
-  'Bėgimas',
-  'Knygos',
-  'Augalai',
-  'Tapyba',
-  'Dviračiai',
-  'Kinas',
-  'Pagalba'
-];
+// Pasirinktinės žemėlapio ikonėlės
+const createCustomIcon = (color = '#F97316', label = '') =>
+  L.divIcon({
+    className: 'custom-pin',
+    html: `<div style="background:${color};width:34px;height:34px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);border:3px solid white;box-shadow:0 4px 10px rgba(0,0,0,0.25);display:flex;align-items:center;justify-content:center;">
+      <span style="transform:rotate(45deg);color:white;font-weight:bold;font-size:12px;">${label}</span>
+    </div>`,
+    iconSize: [34, 34],
+    iconAnchor: [17, 34],
+  });
+
+function RecenterMap({ lat, lng }) {
+  const map = useMap();
+  useEffect(() => {
+    if (lat && lng) map.setView([lat, lng], 15);
+  }, [lat, lng, map]);
+  return null;
+}
+
+const ALL_INTERESTS = ['Kava', 'Šunys', 'Bėgimas', 'Knygos', 'Augalai', 'Tapyba', 'Dviračiai', 'Kinas', 'Pagalba'];
 const CATEGORIES = ['Visi', 'Pagalba', 'Dalinuosi', 'Renginiai', 'Gyvūnai'];
-const POST_CATEGORIES = ['Pagalba', 'Dalinuosi', 'Renginiai', 'Gyvūnai'];
 
 export default function App() {
   const [session, setSession] = useState(null);
@@ -46,21 +52,24 @@ export default function App() {
   const [activeTab, setActiveTab] = useState('MAP'); // MAP | FEED | COMMUNITY | MESSAGES | PROFILE
   const [loading, setLoading] = useState(true);
 
+  // Duomenys iš Supabase
   const [neighbors, setNeighbors] = useState([]);
   const [posts, setPosts] = useState([]);
   const [messages, setMessages] = useState([]);
 
+  // Filtrai
   const [maxDistance, setMaxDistance] = useState(1500);
   const [selectedCategory, setSelectedCategory] = useState('Visi');
   const [selectedInterest, setSelectedInterest] = useState('');
   const [showFilters, setShowFilters] = useState(false);
 
+  // Modalai ir pokalbiai
   const [selectedNeighbor, setSelectedNeighbor] = useState(null);
-  const [selectedPost, setSelectedPost] = useState(null);
   const [activeChatUser, setActiveChatUser] = useState(null);
   const [chatText, setChatText] = useState('');
   const [showNewPost, setShowNewPost] = useState(false);
 
+  // Autentifikacijos formos būsena
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [fullName, setFullName] = useState('');
@@ -70,13 +79,14 @@ export default function App() {
   const [interests, setInterests] = useState(['Kava', 'Augalai']);
   const [authError, setAuthError] = useState('');
 
+  // Naujo skelbimo būsena
   const [postTitle, setPostTitle] = useState('');
   const [postContent, setPostContent] = useState('');
   const [postCategory, setPostCategory] = useState('Pagalba');
 
   const chatEndRef = useRef(null);
-  const googleMapsApiKey = import.meta.env.VITE_GOOGLE_MAPS_API_KEY;
 
+  // 1. Sesijos tikrinimas
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
       setSession(session);
@@ -84,9 +94,7 @@ export default function App() {
       else setLoading(false);
     });
 
-    const {
-      data: { subscription }
-    } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
       setSession(session);
       if (session) fetchUserProfile(session.user.id);
       else {
@@ -98,62 +106,42 @@ export default function App() {
     return () => subscription.unsubscribe();
   }, []);
 
+  // 2. Profilio ir visų duomenų užkrovimas
   const fetchUserProfile = async (userId) => {
     setLoading(true);
-    try {
-      const { data, error } = await supabase
-        .from('profiles')
-        .select('*')
-        .eq('id', userId)
-        .maybeSingle();
-
-      if (error) {
-        console.error('Profilio užklausos klaida:', error);
-      }
-
-      if (data) {
-        setProfile(data);
-        if (!data.lat || !data.lng) {
-          setAuthScreen('LOCATION');
-        } else {
-          await loadCommunityData();
-        }
-      } else {
+    const { data } = await supabase.from('profiles').select('*').eq('id', userId).single();
+    if (data) {
+      setProfile(data);
+      if (!data.lat || !data.lng) {
         setAuthScreen('LOCATION');
+      } else {
+        await loadCommunityData();
       }
-    } finally {
-      setLoading(false);
+    } else {
+      setAuthScreen('LOCATION');
     }
+    setLoading(false);
   };
 
   const loadCommunityData = async () => {
-    const [profsRes, pstsRes, msgsRes] = await Promise.all([
+    const [{ data: profs }, { data: psts }, { data: msgs }] = await Promise.all([
       supabase.from('profiles').select('*'),
-      supabase
-        .from('posts')
-        .select('*, profiles(full_name, avatar_url)')
-        .order('created_at', { ascending: false }),
+      supabase.from('posts').select('*, profiles(full_name, avatar_url)').order('created_at', { ascending: false }),
       supabase.from('messages').select('*').order('created_at', { ascending: true })
     ]);
-
-    if (!profsRes.error && profsRes.data) setNeighbors(profsRes.data);
-    if (!pstsRes.error && pstsRes.data) setPosts(pstsRes.data);
-    if (!msgsRes.error && msgsRes.data) setMessages(msgsRes.data);
+    if (profs) setNeighbors(profs);
+    if (psts) setPosts(psts);
+    if (msgs) setMessages(msgs);
   };
 
+  // 3. Realaus laiko (Realtime) žinučių ir skelbimų klausymasis
   useEffect(() => {
     if (!session) return;
     const channel = supabase
       .channel('kaimynas-realtime')
-      .on(
-        'postgres_changes',
-        { event: 'INSERT', schema: 'public', table: 'messages' },
-        (payload) => {
-          setMessages((prev) =>
-            prev.some((m) => m.id === payload.new.id) ? prev : [...prev, payload.new]
-          );
-        }
-      )
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, (payload) => {
+        setMessages((prev) => [...prev, payload.new]);
+      })
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'posts' }, () => {
         loadCommunityData();
       })
@@ -168,6 +156,8 @@ export default function App() {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, activeChatUser]);
 
+  // --- VEIKSMAI ---
+
   const handleRegister = async (e) => {
     e.preventDefault();
     setAuthError('');
@@ -175,21 +165,16 @@ export default function App() {
     if (error) return setAuthError(error.message);
 
     if (data.user) {
-      const avatar = `https://api.dicebear.com/7.x/notionists/svg?seed=${encodeURIComponent(
-        fullName || email
-      )}`;
-      await supabase.from('profiles').upsert(
-        {
-          id: data.user.id,
-          full_name: fullName || 'Kaimynas',
-          age: parseInt(age, 10) || 30,
-          gender,
-          bio,
-          interests,
-          avatar_url: avatar
-        },
-        { onConflict: 'id' }
-      );
+      const avatar = `https://api.dicebear.com/7.x/notionists/svg?seed=${encodeURIComponent(fullName || email)}`;
+      await supabase.from('profiles').insert({
+        id: data.user.id,
+        full_name: fullName || 'Kaimynas',
+        age: parseInt(age) || 30,
+        gender,
+        bio,
+        interests,
+        avatar_url: avatar
+      });
       setAuthScreen('LOCATION');
     }
   };
@@ -209,20 +194,14 @@ export default function App() {
     navigator.geolocation.getCurrentPosition(
       async (pos) => {
         const { latitude, longitude } = pos.coords;
-        await supabase.from('profiles').upsert(
-          {
-            id: session.user.id,
-            lat: latitude,
-            lng: longitude
-          },
-          { onConflict: 'id' }
-        );
+        await supabase
+          .from('profiles')
+          .update({ lat: latitude, lng: longitude })
+          .eq('id', session.user.id);
         await fetchUserProfile(session.user.id);
       },
       () => {
-        alert(
-          'Nepavyko gauti GPS. Patikrinkite, ar naršyklėje ir įrenginyje įjungtas vietos nustatymas.'
-        );
+        alert('Nepavyko gauti GPS. Patikrinkite, ar telefone įjungta vietos nustatymo funkcija.');
       },
       { enableHighAccuracy: true }
     );
@@ -230,16 +209,17 @@ export default function App() {
 
   const handleCreatePost = async (e) => {
     e.preventDefault();
-    if (!postTitle.trim() || !profile?.lat || !profile?.lng) return;
+    if (!postTitle.trim() || !profile) return;
 
-    const jitterLat = Number(profile.lat) + (Math.random() - 0.5) * 0.0002;
-    const jitterLng = Number(profile.lng) + (Math.random() - 0.5) * 0.0002;
+    // Pridedame nedidelį atsitiktinį poslinkį (~15m), kad keli skelbimai neuždengtų vienas kito
+    const jitterLat = profile.lat + (Math.random() - 0.5) * 0.0002;
+    const jitterLng = profile.lng + (Math.random() - 0.5) * 0.0002;
 
     await supabase.from('posts').insert({
       user_id: session.user.id,
       category: postCategory,
-      title: postTitle.trim(),
-      content: postContent.trim(),
+      title: postTitle,
+      content: postContent,
       lat: jitterLat,
       lng: jitterLng
     });
@@ -247,13 +227,13 @@ export default function App() {
     setPostTitle('');
     setPostContent('');
     setShowNewPost(false);
-    await loadCommunityData();
+    loadCommunityData();
   };
 
   const handleSendMessage = async (e) => {
     e.preventDefault();
     if (!chatText.trim() || !activeChatUser) return;
-    const text = chatText.trim();
+    const text = chatText;
     setChatText('');
 
     await supabase.from('messages').insert({
@@ -261,15 +241,6 @@ export default function App() {
       receiver_id: activeChatUser.id,
       content: text
     });
-  };
-
-  const handleLogout = async () => {
-    await supabase.auth.signOut();
-    setProfile(null);
-    setActiveChatUser(null);
-    setSelectedNeighbor(null);
-    setSelectedPost(null);
-    setAuthScreen('INTRO');
   };
 
   const toggleInterest = (item) => {
@@ -289,7 +260,7 @@ export default function App() {
   // ==========================================
   // 1. NEPRISIJUNGUSIO VARTOTOJO EKRANAI
   // ==========================================
-  if (!session || !profile?.lat || !profile?.lng) {
+  if (!session || !profile?.lat) {
     return (
       <div className="max-w-md mx-auto min-h-screen bg-white shadow-xl flex flex-col justify-between">
         {authScreen === 'INTRO' && (
@@ -324,9 +295,7 @@ export default function App() {
           <form onSubmit={handleLogin} className="p-8 flex-1 flex flex-col justify-center">
             <h2 className="text-2xl font-black text-stone-800 mb-2">Sveiki sugrįžę!</h2>
             <p className="text-sm text-stone-500 mb-6">Prisijunkite prie savo kaimynystės</p>
-            {authError && (
-              <div className="p-3 mb-4 bg-red-50 text-red-600 text-xs rounded-xl">{authError}</div>
-            )}
+            {authError && <div className="p-3 mb-4 bg-red-50 text-red-600 text-xs rounded-xl">{authError}</div>}
             <input
               type="email"
               required
@@ -343,10 +312,7 @@ export default function App() {
               onChange={(e) => setPassword(e.target.value)}
               className="w-full p-4 mb-6 bg-stone-100 rounded-2xl text-sm outline-none focus:ring-2 focus:ring-orange-400"
             />
-            <button
-              type="submit"
-              className="w-full py-4 bg-orange-500 text-white font-bold rounded-2xl shadow-md"
-            >
+            <button type="submit" className="w-full py-4 bg-orange-500 text-white font-bold rounded-2xl shadow-md">
               Prisijungti
             </button>
             <button
@@ -363,14 +329,12 @@ export default function App() {
           <form onSubmit={handleRegister} className="p-6 flex-1 overflow-y-auto">
             <h2 className="text-2xl font-black text-stone-800 mb-1">Registracija</h2>
             <p className="text-xs text-stone-500 mb-5">Užpildykite profilį, kad kaimynai jus pažintų</p>
-            {authError && (
-              <div className="p-3 mb-4 bg-red-50 text-red-600 text-xs rounded-xl">{authError}</div>
-            )}
+            {authError && <div className="p-3 mb-4 bg-red-50 text-red-600 text-xs rounded-xl">{authError}</div>}
             <div className="space-y-3">
               <input
                 type="text"
                 required
-                placeholder="Vardas"
+                placeholder="Vardas (pvz. Birutė)"
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
                 className="w-full p-3.5 bg-stone-100 rounded-2xl text-sm outline-none"
@@ -411,7 +375,7 @@ export default function App() {
               </div>
               <textarea
                 rows={2}
-                placeholder="Trumpai apie save"
+                placeholder="Trumpai apie save (pvz. Mėgstu pasivaikščiojimus ir augalus)"
                 value={bio}
                 onChange={(e) => setBio(e.target.value)}
                 className="w-full p-3.5 bg-stone-100 rounded-2xl text-sm outline-none"
@@ -436,10 +400,7 @@ export default function App() {
                 </div>
               </div>
             </div>
-            <button
-              type="submit"
-              className="w-full py-4 mt-6 bg-orange-500 text-white font-bold rounded-2xl shadow-md"
-            >
+            <button type="submit" className="w-full py-4 mt-6 bg-orange-500 text-white font-bold rounded-2xl shadow-md">
               Tęsti
             </button>
           </form>
@@ -447,7 +408,7 @@ export default function App() {
 
         {authScreen === 'LOCATION' && (
           <div className="flex-1 flex flex-col items-center justify-center p-8 text-center">
-            <div className="w-20 h-20 rounded-full bg-orange-100 text-orange-500 flex items-center justify-center mb-6">
+            <div className="w-20 h-20 rounded-full bg-orange-100 text-orange-500 flex items-center justify-center mb-6 animate-bounce">
               <Navigation className="w-10 h-10" />
             </div>
             <h2 className="text-2xl font-black text-stone-800">Vietovės nustatymas</h2>
@@ -469,28 +430,25 @@ export default function App() {
   // ==========================================
   // 2. FILTRUOTI DUOMENYS PRISIJUNGUSIAM
   // ==========================================
-  const userLat = Number(profile.lat);
-  const userLng = Number(profile.lng);
-
   const otherNeighbors = neighbors
     .filter((n) => n.id !== session.user.id && n.lat && n.lng)
     .map((n) => ({
       ...n,
-      distance: getDistanceMeters(userLat, userLng, n.lat, n.lng)
+      distance: getDistanceMeters(profile.lat, profile.lng, n.lat, n.lng)
     }))
     .filter((n) => n.distance <= maxDistance)
     .filter((n) => !selectedInterest || n.interests?.includes(selectedInterest))
     .sort((a, b) => a.distance - b.distance);
 
   const filteredPosts = posts
-    .filter((p) => p.lat && p.lng)
     .map((p) => ({
       ...p,
-      distance: getDistanceMeters(userLat, userLng, p.lat, p.lng)
+      distance: getDistanceMeters(profile.lat, profile.lng, p.lat, p.lng)
     }))
     .filter((p) => p.distance <= maxDistance)
     .filter((p) => selectedCategory === 'Visi' || p.category === selectedCategory);
 
+  // Pokalbio su konkrečiu kaimynu žinutės
   const currentChatMessages = activeChatUser
     ? messages.filter(
         (m) =>
@@ -514,27 +472,18 @@ export default function App() {
             KAIMYNAS<span className="text-orange-500">.LT</span>
           </span>
         </div>
-        <div className="flex items-center gap-2">
-          <button
-            onClick={() => setShowNewPost(true)}
-            className="flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-bold bg-orange-500 text-white hover:bg-orange-600 transition"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            Skelbimas
-          </button>
-          <button
-            onClick={() => setShowFilters(!showFilters)}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold transition ${
-              showFilters ? 'bg-stone-800 text-white' : 'bg-orange-50 text-orange-600'
-            }`}
-          >
-            <SlidersHorizontal className="w-3.5 h-3.5" />
-            {maxDistance} m
-          </button>
-        </div>
+        <button
+          onClick={() => setShowFilters(!showFilters)}
+          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold transition ${
+            showFilters ? 'bg-orange-500 text-white' : 'bg-orange-50 text-orange-600'
+          }`}
+        >
+          <SlidersHorizontal className="w-3.5 h-3.5" />
+          {maxDistance} m
+        </button>
       </header>
 
-      {/* FILTRAI */}
+      {/* IŠSKLEIDŽIAMAS ATSTUMO IR POMĖGIŲ FILTRAS */}
       {showFilters && (
         <div className="bg-white px-4 py-3 border-b border-stone-200 shadow-md z-20 space-y-3">
           <div>
@@ -566,9 +515,7 @@ export default function App() {
                 key={int}
                 onClick={() => setSelectedInterest(int)}
                 className={`px-2.5 py-1 rounded-full text-xs whitespace-nowrap ${
-                  selectedInterest === int
-                    ? 'bg-orange-500 text-white'
-                    : 'bg-stone-100 text-stone-600'
+                  selectedInterest === int ? 'bg-orange-500 text-white' : 'bg-stone-100 text-stone-600'
                 }`}
               >
                 {int}
@@ -580,52 +527,62 @@ export default function App() {
 
       {/* PAGRINDINIS TURINYS */}
       <main className="flex-1 overflow-y-auto relative">
-        {/* --- ŽEMĖLAPIS (GOOGLE MAPS) --- */}
+        {/* --- ŽEMĖLAPIS --- */}
         {activeTab === 'MAP' && (
           <div className="h-full w-full relative">
-            {!googleMapsApiKey ? (
-              <div className="h-full flex items-center justify-center p-6 text-center text-sm text-stone-600">
-                Trūksta <code className="mx-1 font-bold">VITE_GOOGLE_MAPS_API_KEY</code> aplinkos kintamojo.
-              </div>
-            ) : (
-              <APIProvider apiKey={googleMapsApiKey}>
-                  {/* Mano vieta */}
-                  <AdvancedMarker position={{ lat: userLat, lng: userLng }}>
-                    <Pin background="#1C1917" borderColor="#FFFFFF" glyphColor="#FFFFFF" />
-                  </AdvancedMarker>
+            <MapContainer
+              center={[profile.lat, profile.lng]}
+              zoom={15}
+              zoomControl={false}
+              className="h-full w-full z-10"
+            >
+              <TileLayer
+                attribution="&copy; OpenStreetMap"
+                url="https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png"
+              />
+              <RecenterMap lat={profile.lat} lng={profile.lng} />
 
-                  {/* Kaimynai */}
-                  {otherNeighbors.map((n) => (
-                    <AdvancedMarker
-                      key={n.id}
-                      position={{ lat: Number(n.lat), lng: Number(n.lng) }}
-                      onClick={() => {
-                        setSelectedPost(null);
-                        setSelectedNeighbor(n);
-                      }}
-                    >
-                      <Pin background="#F97316" borderColor="#FFFFFF" glyphColor="#FFFFFF" />
-                    </AdvancedMarker>
-                  ))}
+              {/* Spindulio apskritimas */}
+              <Circle
+                center={[profile.lat, profile.lng]}
+                radius={maxDistance}
+                pathOptions={{ color: '#F97316', fillColor: '#F97316', fillOpacity: 0.08, weight: 1 }}
+              />
 
-                  {/* Skelbimai */}
-                  {filteredPosts.map((p) => (
-                    <AdvancedMarker
-                      key={p.id}
-                      position={{ lat: Number(p.lat), lng: Number(p.lng) }}
-                      onClick={() => {
-                        setSelectedNeighbor(null);
-                        setSelectedPost(p);
-                      }}
-                    >
-                      <Pin background="#2563EB" borderColor="#FFFFFF" glyphColor="#FFFFFF" />
-                    </AdvancedMarker>
-                  ))}
-                </Map>
-              </APIProvider>
-            )}
+              {/* Mano vieta */}
+              <Marker position={[profile.lat, profile.lng]} icon={createCustomIcon('#1C1917', 'AŠ')}>
+                <Popup>Jūsų buvimo vieta</Popup>
+              </Marker>
 
-            {/* Pasirinkto kaimyno kortelė */}
+              {/* Kaimynai žemėlapyje */}
+              {otherNeighbors.map((n) => (
+                <Marker
+                  key={n.id}
+                  position={[n.lat, n.lng]}
+                  icon={createCustomIcon('#F97316', n.full_name[0])}
+                  eventHandlers={{ click: () => setSelectedNeighbor(n) }}
+                />
+              ))}
+
+              {/* Skelbimai žemėlapyje */}
+              {filteredPosts.map((p) => (
+                <Marker
+                  key={p.id}
+                  position={[p.lat, p.lng]}
+                  icon={createCustomIcon('#2563EB', '!')}
+                >
+                  <Popup>
+                    <div className="text-xs">
+                      <span className="font-bold text-orange-600">{p.category}</span>
+                      <p className="font-bold text-stone-800 mt-0.5">{p.title}</p>
+                      <p className="text-stone-600 mt-1">{p.content}</p>
+                    </div>
+                  </Popup>
+                </Marker>
+              ))}
+            </MapContainer>
+
+            {/* Greitoji kaimyno kortelė apačioje */}
             {selectedNeighbor && (
               <div className="absolute bottom-4 left-4 right-4 bg-white p-4 rounded-3xl shadow-xl z-20 flex items-center justify-between border border-stone-100">
                 <div className="flex items-center gap-3">
@@ -654,29 +611,7 @@ export default function App() {
                   >
                     Rašyti
                   </button>
-                  <button
-                    onClick={() => setSelectedNeighbor(null)}
-                    className="p-1 text-stone-400"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {/* Pasirinkto skelbimo kortelė */}
-            {selectedPost && (
-              <div className="absolute bottom-4 left-4 right-4 bg-white p-4 rounded-3xl shadow-xl z-20 border border-stone-100">
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <span className="text-[11px] font-bold text-blue-600">{selectedPost.category}</span>
-                    <h4 className="font-bold text-stone-800 text-sm mt-0.5">{selectedPost.title}</h4>
-                    <p className="text-xs text-stone-600 mt-1">{selectedPost.content}</p>
-                    <p className="text-[11px] text-stone-400 mt-1.5">
-                      {selectedPost.profiles?.full_name || 'Kaimynas'} • už {selectedPost.distance} m
-                    </p>
-                  </div>
-                  <button onClick={() => setSelectedPost(null)} className="p-1 text-stone-400">
+                  <button onClick={() => setSelectedNeighbor(null)} className="p-1 text-stone-400">
                     <X className="w-4 h-4" />
                   </button>
                 </div>
@@ -706,14 +641,11 @@ export default function App() {
 
             {filteredPosts.length === 0 ? (
               <div className="text-center py-12 text-stone-400 text-sm">
-                Šiame spindulyje kol kas nėra skelbimų.
+                Šiame spindulyje kol kas nėra skelbimų. Paspauskite „+“ ir būkite pirmas!
               </div>
             ) : (
               filteredPosts.map((post) => (
-                <div
-                  key={post.id}
-                  className="bg-white p-4 rounded-3xl shadow-sm border border-stone-100"
-                >
+                <div key={post.id} className="bg-white p-4 rounded-3xl shadow-sm border border-stone-100">
                   <div className="flex items-center justify-between mb-2">
                     <div className="flex items-center gap-2.5">
                       <img
@@ -722,9 +654,7 @@ export default function App() {
                         className="w-9 h-9 rounded-full bg-orange-100"
                       />
                       <div>
-                        <p className="text-xs font-bold text-stone-800">
-                          {post.profiles?.full_name || 'Kaimynas'}
-                        </p>
+                        <p className="text-xs font-bold text-stone-800">{post.profiles?.full_name}</p>
                         <p className="text-[11px] text-stone-400">už {post.distance} m</p>
                       </div>
                     </div>
@@ -743,38 +673,24 @@ export default function App() {
         {/* --- BENDRUOMENĖ (KAIMYNAI) --- */}
         {activeTab === 'COMMUNITY' && (
           <div className="p-4 space-y-3">
-            <h2 className="font-black text-stone-800 text-lg">
-              Kaimynai šalia ({otherNeighbors.length})
-            </h2>
+            <h2 className="font-black text-stone-800 text-lg">Kaimynai šalia ({otherNeighbors.length})</h2>
             {otherNeighbors.map((n) => (
-              <div
-                key={n.id}
-                className="bg-white p-4 rounded-3xl shadow-sm border border-stone-100"
-              >
+              <div key={n.id} className="bg-white p-4 rounded-3xl shadow-sm border border-stone-100">
                 <div className="flex items-start justify-between">
                   <div className="flex items-center gap-3">
-                    <img
-                      src={n.avatar_url}
-                      alt=""
-                      className="w-14 h-14 rounded-2xl bg-orange-100"
-                    />
+                    <img src={n.avatar_url} alt="" className="w-14 h-14 rounded-2xl bg-orange-100" />
                     <div>
                       <h3 className="font-bold text-stone-800">
                         {n.full_name}, {n.age}
                       </h3>
-                      <p className="text-xs text-orange-500 font-bold">
-                        už {n.distance} m nuo jūsų
-                      </p>
+                      <p className="text-xs text-orange-500 font-bold">už {n.distance} m nuo jūsų</p>
                       <p className="text-xs text-stone-500 mt-1">{n.bio}</p>
                     </div>
                   </div>
                 </div>
                 <div className="flex flex-wrap gap-1.5 mt-3">
                   {n.interests?.map((tag) => (
-                    <span
-                      key={tag}
-                      className="px-2.5 py-1 bg-stone-100 text-stone-600 rounded-full text-[11px]"
-                    >
+                    <span key={tag} className="px-2.5 py-1 bg-stone-100 text-stone-600 rounded-full text-[11px]">
                       {tag}
                     </span>
                   ))}
@@ -806,16 +722,10 @@ export default function App() {
                     className="w-full p-3 flex items-center justify-between bg-stone-50 hover:bg-orange-50 rounded-2xl transition text-left"
                   >
                     <div className="flex items-center gap-3">
-                      <img
-                        src={n.avatar_url}
-                        alt=""
-                        className="w-11 h-11 rounded-full bg-orange-100"
-                      />
+                      <img src={n.avatar_url} alt="" className="w-11 h-11 rounded-full bg-orange-100" />
                       <div>
                         <p className="font-bold text-sm text-stone-800">{n.full_name}</p>
-                        <p className="text-xs text-stone-400">
-                          Spausti norint susirašyti • {n.distance} m
-                        </p>
+                        <p className="text-xs text-stone-400">Spausti norint susirašyti • {n.distance} m</p>
                       </div>
                     </div>
                     <MessageSquare className="w-4 h-4 text-orange-500" />
@@ -826,30 +736,18 @@ export default function App() {
               <>
                 <div className="p-3 border-b flex items-center justify-between bg-orange-50/50">
                   <div className="flex items-center gap-2.5">
-                    <button
-                      onClick={() => setActiveChatUser(null)}
-                      className="text-xs font-bold text-orange-600 px-2"
-                    >
+                    <button onClick={() => setActiveChatUser(null)} className="text-xs font-bold text-orange-600 px-2">
                       ← Atgal
                     </button>
-                    <img
-                      src={activeChatUser.avatar_url}
-                      alt=""
-                      className="w-8 h-8 rounded-full"
-                    />
-                    <span className="font-bold text-sm text-stone-800">
-                      {activeChatUser.full_name}
-                    </span>
+                    <img src={activeChatUser.avatar_url} alt="" className="w-8 h-8 rounded-full" />
+                    <span className="font-bold text-sm text-stone-800">{activeChatUser.full_name}</span>
                   </div>
                 </div>
                 <div className="flex-1 p-4 overflow-y-auto space-y-2.5">
                   {currentChatMessages.map((m) => {
                     const isMine = m.sender_id === session.user.id;
                     return (
-                      <div
-                        key={m.id}
-                        className={`flex ${isMine ? 'justify-end' : 'justify-start'}`}
-                      >
+                      <div key={m.id} className={`flex ${isMine ? 'justify-end' : 'justify-start'}`}>
                         <div
                           className={`max-w-[75%] px-4 py-2.5 rounded-2xl text-xs leading-relaxed ${
                             isMine
@@ -872,10 +770,7 @@ export default function App() {
                     onChange={(e) => setChatText(e.target.value)}
                     className="flex-1 px-4 py-2.5 bg-stone-100 rounded-full text-xs outline-none"
                   />
-                  <button
-                    type="submit"
-                    className="p-2.5 bg-orange-500 text-white rounded-full"
-                  >
+                  <button type="submit" className="p-2.5 bg-orange-500 text-white rounded-full">
                     <Send className="w-4 h-4" />
                   </button>
                 </form>
@@ -899,104 +794,132 @@ export default function App() {
               <p className="text-xs text-stone-500 mt-1">{profile.bio}</p>
             </div>
             <div className="flex flex-wrap justify-center gap-1.5">
-              {profile.interests?.map((tag) => (
-                <span
-                  key={tag}
-                  className="px-3 py-1 bg-orange-50 text-orange-600 rounded-full text-xs font-medium"
-                >
-                  {tag}
+              {profile.interests?.map((i) => (
+                <span key={i} className="px-3 py-1 bg-orange-50 text-orange-600 rounded-full text-xs font-bold">
+                  {i}
                 </span>
               ))}
             </div>
-            <button
-              onClick={handleDetectLocation}
-              className="w-full py-3 bg-orange-50 text-orange-600 font-bold text-xs rounded-2xl hover:bg-orange-100 transition"
-            >
-              Atnaujinti GPS vietą
-            </button>
-            <button
-              onClick={handleLogout}
-              className="w-full py-3 bg-stone-100 text-stone-700 font-bold text-xs rounded-2xl flex items-center justify-center gap-2 hover:bg-stone-200 transition"
-            >
-              <LogOut className="w-4 h-4" />
-              Atsijungti
-            </button>
+            <div className="pt-6 space-y-2.5">
+              <button
+                onClick={handleDetectLocation}
+                className="w-full py-3.5 bg-stone-100 text-stone-700 font-bold text-xs rounded-2xl flex items-center justify-center gap-2"
+              >
+                <Navigation className="w-4 h-4 text-orange-500" />
+                Atnaujinti mano GPS vietą
+              </button>
+              <button
+                onClick={() => supabase.auth.signOut()}
+                className="w-full py-3.5 bg-red-50 text-red-600 font-bold text-xs rounded-2xl flex items-center justify-center gap-2"
+              >
+                <LogOut className="w-4 h-4" />
+                Atsijungti
+              </button>
+            </div>
           </div>
         )}
       </main>
 
       {/* NAUJO SKELBIMO MODALAS */}
       {showNewPost && (
-        <div className="fixed inset-0 bg-black/40 z-50 flex items-end sm:items-center justify-center p-4">
-          <form
-            onSubmit={handleCreatePost}
-            className="w-full max-w-md bg-white rounded-3xl p-5 space-y-3 shadow-2xl"
-          >
+        <div className="absolute inset-0 bg-black/50 z-30 flex items-end">
+          <form onSubmit={handleCreatePost} className="w-full bg-white rounded-t-3xl p-6 space-y-4">
             <div className="flex items-center justify-between">
-              <h3 className="font-black text-stone-800 text-base">Naujas skelbimas</h3>
-              <button
-                type="button"
-                onClick={() => setShowNewPost(false)}
-                className="p-1 text-stone-400"
-              >
-                <X className="w-4 h-4" />
+              <h3 className="font-black text-stone-800">Naujas įrašas kaimynams</h3>
+              <button type="button" onClick={() => setShowNewPost(false)}>
+                <X className="w-5 h-5 text-stone-400" />
               </button>
             </div>
-            <select
-              value={postCategory}
-              onChange={(e) => setPostCategory(e.target.value)}
-              className="w-full p-3 bg-stone-100 rounded-2xl text-xs outline-none"
-            >
-              {POST_CATEGORIES.map((cat) => (
-                <option key={cat} value={cat}>
+            <div className="flex gap-2 overflow-x-auto">
+              {CATEGORIES.filter((c) => c !== 'Visi').map((cat) => (
+                <button
+                  type="button"
+                  key={cat}
+                  onClick={() => setPostCategory(cat)}
+                  className={`px-3 py-1.5 rounded-full text-xs font-bold ${
+                    postCategory === cat ? 'bg-orange-500 text-white' : 'bg-stone-100 text-stone-600'
+                  }`}
+                >
                   {cat}
-                </option>
+                </button>
               ))}
-            </select>
+            </div>
             <input
               type="text"
               required
-              placeholder="Pavadinimas (pvz., Padėsiu palaistyti augalus)"
+              placeholder="Antraštė (pvz. Gal kas turi grąžtą 10 min.?)"
               value={postTitle}
               onChange={(e) => setPostTitle(e.target.value)}
-              className="w-full p-3 bg-stone-100 rounded-2xl text-xs outline-none"
+              className="w-full p-3.5 bg-stone-100 rounded-2xl text-sm outline-none"
             />
             <textarea
               rows={3}
-              placeholder="Aprašymas kaimynams..."
+              required
+              placeholder="Aprašykite plačiau..."
               value={postContent}
               onChange={(e) => setPostContent(e.target.value)}
-              className="w-full p-3 bg-stone-100 rounded-2xl text-xs outline-none"
+              className="w-full p-3.5 bg-stone-100 rounded-2xl text-sm outline-none"
             />
-            <button
-              type="submit"
-              className="w-full py-3.5 bg-orange-500 text-white font-bold rounded-2xl text-xs shadow-md"
-            >
-              Paskelbti
+            <button type="submit" className="w-full py-4 bg-orange-500 text-white font-bold rounded-2xl shadow-md">
+              Paskelbti žemėlapyje ir sraute
             </button>
           </form>
         </div>
       )}
 
       {/* APATINĖ NAVIGACIJA */}
-      <nav className="bg-white border-t border-stone-100 px-2 py-2 flex justify-around items-center z-20">
-        {[
-          { id: 'MAP', label: 'Žemėlapis' },
-          { id: 'FEED', label: 'Skelbimai' },
-          { id: 'COMMUNITY', label: 'Kaimynai' },
-          { id: 'MESSAGES', label: 'Žinutės' },
-          { id: 'PROFILE', label: 'Profilis' }
-        ].map((tab) => (
-          <button
-            key={tab.id}
-            onClick={() => setActiveTab(tab.id)}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition ${
-              activeTab === tab.id ? 'bg-orange-500 text-white' : 'text-stone-500'
-            }`}
-          >
-            {tab.label}
-          </button>
-        ))}
+      <nav className="bg-white border-t border-stone-100 px-2 py-2 flex items-center justify-around z-20">
+        <button
+          onClick={() => setActiveTab('MAP')}
+          className={`flex flex-col items-center p-2 ${activeTab === 'MAP' ? 'text-orange-500' : 'text-stone-400'}`}
+        >
+          <MapPin className="w-5 h-5" />
+          <span className="text-[10px] font-bold mt-0.5">Žemėlapis</span>
+        </button>
+
+        <button
+          onClick={() => setActiveTab('FEED')}
+          className={`flex flex-col items-center p-2 ${activeTab === 'FEED' ? 'text-orange-500' : 'text-stone-400'}`}
+        >
+          <Newspaper className="w-5 h-5" />
+          <span className="text-[10px] font-bold mt-0.5">Srautas</span>
+        </button>
+
+        {/* CENTRINIS PLIUSO MYGTUKAS */}
+        <button
+          onClick={() => setShowNewPost(true)}
+          className="w-12 h-12 -mt-6 bg-orange-500 text-white rounded-2xl shadow-lg shadow-orange-200 flex items-center justify-center hover:scale-105 transition"
+        >
+          <Plus className="w-6 h-6" />
+        </button>
+
+        <button
+          onClick={() => setActiveTab('COMMUNITY')}
+          className={`flex flex-col items-center p-2 ${
+            activeTab === 'COMMUNITY' ? 'text-orange-500' : 'text-stone-400'
+          }`}
+        >
+          <Users className="w-5 h-5" />
+          <span className="text-[10px] font-bold mt-0.5">Kaimynai</span>
+        </button>
+
+        <button
+          onClick={() => setActiveTab('MESSAGES')}
+          className={`flex flex-col items-center p-2 ${
+            activeTab === 'MESSAGES' ? 'text-orange-500' : 'text-stone-400'
+          }`}
+        >
+          <MessageSquare className="w-5 h-5" />
+          <span className="text-[10px] font-bold mt-0.5">Žinutės</span>
+        </button>
+
+        <button
+          onClick={() => setActiveTab('PROFILE')}
+          className={`flex flex-col items-center p-2 ${activeTab === 'PROFILE' ? 'text-orange-500' : 'text-stone-400'}`}
+        >
+          <User className="w-5 h-5" />
+          <span className="text-[10px] font-bold mt-0.5">Profilis</span>
+        </button>
       </nav>
     </div>
   );
