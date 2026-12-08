@@ -32,6 +32,27 @@ const createCustomIcon = (color = '#F97316', label = '') =>
     iconAnchor: [17, 34],
   });
 
+  async function geocodeAddress(address) {
+  const query = address?.trim();
+  if (!query) return null;
+
+  try {
+    const res = await fetch(
+      `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(query)}`
+    );
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (!Array.isArray(data) || data.length === 0) return null;
+
+    return {
+      lat: Number(data[0].lat),
+      lng: Number(data[0].lon)
+    };
+  } catch {
+    return null;
+  }
+}
+
 function RecenterMap({ lat, lng }) {
   const map = useMap();
   useEffect(() => {
@@ -76,6 +97,7 @@ export default function App() {
 
   const [postTitle, setPostTitle] = useState('');
   const [postContent, setPostContent] = useState('');
+  const [postAddress, setPostAddress] = useState('');
   const [postCategory, setPostCategory] = useState('Pagalba');
 
   const chatEndRef = useRef(null);
@@ -240,26 +262,35 @@ export default function App() {
 };
 
   const handleCreatePost = async (e) => {
-    e.preventDefault();
-    if (!postTitle.trim() || !profile?.lat || !profile?.lng) return;
+  e.preventDefault();
+  if (!postTitle.trim() || !profile?.lat || !profile?.lng) return;
 
-    const jitterLat = Number(profile.lat) + (Math.random() - 0.5) * 0.0002;
-    const jitterLng = Number(profile.lng) + (Math.random() - 0.5) * 0.0002;
+  const geocoded = await geocodeAddress(postAddress);
+  const targetLat = geocoded?.lat ?? Number(profile.lat) + (Math.random() - 0.5) * 0.0002;
+  const targetLng = geocoded?.lng ?? Number(profile.lng) + (Math.random() - 0.5) * 0.0002;
 
-    await supabase.from('posts').insert({
-      user_id: session.user.id,
-      category: postCategory,
-      title: postTitle.trim(),
-      content: postContent.trim(),
-      lat: jitterLat,
-      lng: jitterLng
-    });
+  const { error } = await supabase.from('posts').insert({
+    user_id: session.user.id,
+    category: postCategory,
+    title: postTitle.trim(),
+    content: postContent.trim(),
+    address: postAddress.trim() || null,
+    lat: targetLat,
+    lng: targetLng
+  });
 
-    setPostTitle('');
-    setPostContent('');
-    setShowNewPost(false);
-    await loadCommunityData();
-  };
+  if (error) {
+    console.error('Skelbimo kūrimo klaida:', error);
+    alert('Nepavyko sukurti skelbimo: ' + error.message);
+    return;
+  }
+
+  setPostTitle('');
+  setPostContent('');
+  setPostAddress('');
+  setShowNewPost(false);
+  await loadCommunityData();
+};
 
   const handleSendMessage = async (e) => {
     e.preventDefault();
@@ -618,6 +649,7 @@ export default function App() {
                       <span className="font-bold text-orange-600">{p.category}</span>
                       <p className="font-bold text-stone-800 mt-0.5">{p.title}</p>
                       <p className="text-stone-600 mt-1">{p.content}</p>
+                      {p.address && <p className="text-[11px] text-orange-600 font-medium mt-1">📍 {p.address}</p>}
                     </div>
                   </Popup>
                 </Marker>
@@ -871,6 +903,13 @@ export default function App() {
               onChange={(e) => setPostContent(e.target.value)}
               className="w-full p-3 bg-stone-100 rounded-2xl text-xs outline-none"
             />
+            <input
+              type="text"
+              placeholder="Užsiėmimo adresas (pvz., Vytenio g., Vilnius)"
+              value={postAddress}
+              onChange={(e) => setPostAddress(e.target.value)}
+              className="w-full p-3 bg-stone-100 rounded-2xl text-xs outline-none"
+              />
             <button
               type="submit"
               className="w-full py-3.5 bg-orange-500 text-white font-bold rounded-2xl text-xs shadow-md"
