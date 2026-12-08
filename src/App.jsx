@@ -85,6 +85,8 @@ export default function App() {
   const [postCategory, setPostCategory] = useState('Pagalba');
 
   const chatEndRef = useRef(null);
+  const userLat = Number(profile.lat);
+const userLng = Number(profile.lng);
 
   // 1. Sesijos tikrinimas
   useEffect(() => {
