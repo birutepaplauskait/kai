@@ -201,43 +201,25 @@ export default function App() {
   };
 
   const handleDetectLocation = () => {
-  if (!navigator.geolocation) {
-    alert('Jūsų naršyklė nepalaiko GPS vietos nustatymo.');
-    return;
-  }
-  navigator.geolocation.getCurrentPosition(
-    async (pos) => {
-      const { latitude, longitude } = pos.coords;
-      const fallbackName =
-        profile?.full_name ||
-        session.user.user_metadata?.full_name ||
-        session.user.email?.split('@')[0] ||
-        'Kaimynas';
-
-      const { error } = await supabase.from('profiles').upsert(
-        {
-          id: session.user.id,
-          full_name: fallbackName,
-          lat: latitude,
-          lng: longitude
-        },
-        { onConflict: 'id' }
-      );
-
-      if (error) {
-        console.error('Vietos išsaugojimo klaida:', error);
-        alert('Nepavyko išsaugoti vietos: ' + error.message);
-        return;
-      }
-
-      await fetchUserProfile(session.user.id);
-    },
-    () => {
-      alert('Nepavyko gauti GPS. Patikrinkite, ar telefone įjungta vietos nustatymo funkcija.');
-    },
-    { enableHighAccuracy: true }
-  );
-};
+    if (!navigator.geolocation) {
+      alert('Jūsų naršyklė nepalaiko GPS vietos nustatymo.');
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        const { latitude, longitude } = pos.coords;
+        await supabase.from('profiles').upsert(
+          { id: session.user.id, lat: latitude, lng: longitude },
+          { onConflict: 'id' }
+        );
+        await fetchUserProfile(session.user.id);
+      },
+      () => {
+        alert('Nepavyko gauti GPS. Patikrinkite, ar telefone įjungta vietos nustatymo funkcija.');
+      },
+      { enableHighAccuracy: true }
+    );
+  };
 
   const handleCreatePost = async (e) => {
     e.preventDefault();
@@ -578,7 +560,7 @@ export default function App() {
 
       {/* PAGRINDINIS TURINYS */}
       <main className="flex-1 min-h-0 overflow-y-auto relative flex flex-col">
-        {/* --- ŽEMĖLAPIS (TIK UŽSIĖMIMAI / SKELBIMAI) --- */}
+        {/* --- ŽEMĖLAPIS (MANO VIETA + UŽSIĖMIMAI / SKELBIMAI) --- */}
         {activeTab === 'MAP' && (
           <div className="flex-1 w-full relative" style={{ minHeight: '360px' }}>
             <MapContainer
@@ -601,7 +583,12 @@ export default function App() {
                 pathOptions={{ color: '#F97316', fillColor: '#F97316', fillOpacity: 0.08, weight: 1 }}
               />
 
-              {/* Tik užsiėmimų / skelbimų taškai */}
+              {/* Tik mano (prisijungusio vartotojo) vieta */}
+              <Marker position={[userLat, userLng]} icon={createCustomIcon('#1C1917', 'AŠ')}>
+                <Popup>Jūsų buvimo vieta</Popup>
+              </Marker>
+
+              {/* Užsiėmimų / skelbimų taškai */}
               {filteredPosts.map((p) => (
                 <Marker
                   key={p.id}
@@ -618,42 +605,6 @@ export default function App() {
                 </Marker>
               ))}
             </MapContainer>
-          </div>
-        )}
-            {selectedNeighbor && (
-              <div className="absolute bottom-4 left-4 right-4 bg-white p-4 rounded-3xl shadow-xl z-20 flex items-center justify-between border border-stone-100">
-                <div className="flex items-center gap-3">
-                  <img
-                    src={selectedNeighbor.avatar_url}
-                    alt=""
-                    className="w-12 h-12 rounded-2xl bg-orange-100"
-                  />
-                  <div>
-                    <h4 className="font-bold text-stone-800 text-sm">
-                      {selectedNeighbor.full_name}, {selectedNeighbor.age}
-                    </h4>
-                    <p className="text-xs text-orange-500 font-semibold">
-                      Atstumas: {selectedNeighbor.distance} m
-                    </p>
-                  </div>
-                </div>
-                <div className="flex items-center gap-2">
-                  <button
-                    onClick={() => {
-                      setActiveChatUser(selectedNeighbor);
-                      setActiveTab('MESSAGES');
-                      setSelectedNeighbor(null);
-                    }}
-                    className="px-4 py-2 bg-orange-500 text-white text-xs font-bold rounded-xl"
-                  >
-                    Rašyti
-                  </button>
-                  <button onClick={() => setSelectedNeighbor(null)} className="p-1 text-stone-400">
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
-            )}
           </div>
         )}
 
