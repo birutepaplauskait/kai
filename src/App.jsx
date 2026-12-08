@@ -607,6 +607,24 @@ export default function App() {
         </div>
       )}
 
+      {/* VISADA MATOMA KATEGORIJŲ JUOSTA */}
+      <div className="bg-white px-4 py-2 border-b border-stone-100 flex gap-2 overflow-x-auto z-20 shrink-0">
+        {CATEGORIES.map((cat) => (
+          <button
+            key={cat}
+            type="button"
+            onClick={() => setSelectedCategory(cat)}
+            className={`px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition ${
+              selectedCategory === cat
+                ? 'bg-orange-500 text-white'
+                : 'bg-stone-100 text-stone-600 hover:bg-stone-200'
+            }`}
+          >
+            {cat}
+          </button>
+        ))}
+      </div>
+
       {/* PAGRINDINIS TURINYS */}
       <main className="flex-1 min-h-0 overflow-y-auto relative flex flex-col">
         {/* --- ŽEMĖLAPIS (MANO VIETA + UŽSIĖMIMAI / SKELBIMAI) --- */}
@@ -661,21 +679,6 @@ export default function App() {
         {/* --- SRAUTAS (SKELBIMAI) --- */}
         {activeTab === 'FEED' && (
           <div className="p-4 space-y-4">
-            <div className="flex gap-2 overflow-x-auto pb-1">
-              {CATEGORIES.map((cat) => (
-                <button
-                  key={cat}
-                  onClick={() => setSelectedCategory(cat)}
-                  className={`px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap ${
-                    selectedCategory === cat
-                      ? 'bg-orange-500 text-white'
-                      : 'bg-white text-stone-600 border border-stone-200'
-                  }`}
-                >
-                  {cat}
-                </button>
-              ))}
-            </div>
 
             {filteredPosts.length === 0 ? (
               <div className="text-center py-12 text-stone-400 text-sm">
