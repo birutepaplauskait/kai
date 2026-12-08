@@ -201,25 +201,43 @@ export default function App() {
   };
 
   const handleDetectLocation = () => {
-    if (!navigator.geolocation) {
-      alert('Jūsų naršyklė nepalaiko GPS vietos nustatymo.');
-      return;
-    }
-    navigator.geolocation.getCurrentPosition(
-      async (pos) => {
-        const { latitude, longitude } = pos.coords;
-        await supabase.from('profiles').upsert(
-          { id: session.user.id, lat: latitude, lng: longitude },
-          { onConflict: 'id' }
-        );
-        await fetchUserProfile(session.user.id);
-      },
-      () => {
-        alert('Nepavyko gauti GPS. Patikrinkite, ar telefone įjungta vietos nustatymo funkcija.');
-      },
-      { enableHighAccuracy: true }
-    );
-  };
+  if (!navigator.geolocation) {
+    alert('Jūsų naršyklė nepalaiko GPS vietos nustatymo.');
+    return;
+  }
+  navigator.geolocation.getCurrentPosition(
+    async (pos) => {
+      const { latitude, longitude } = pos.coords;
+      const fallbackName =
+        profile?.full_name ||
+        session.user.user_metadata?.full_name ||
+        session.user.email?.split('@')[0] ||
+        'Kaimynas';
+
+      const { error } = await supabase.from('profiles').upsert(
+        {
+          id: session.user.id,
+          full_name: fallbackName,
+          lat: latitude,
+          lng: longitude
+        },
+        { onConflict: 'id' }
+      );
+
+      if (error) {
+        console.error('Vietos išsaugojimo klaida:', error);
+        alert('Nepavyko išsaugoti vietos: ' + error.message);
+        return;
+      }
+
+      await fetchUserProfile(session.user.id);
+    },
+    () => {
+      alert('Nepavyko gauti GPS. Patikrinkite, ar telefone įjungta vietos nustatymo funkcija.');
+    },
+    { enableHighAccuracy: true }
+  );
+};
 
   const handleCreatePost = async (e) => {
     e.preventDefault();
