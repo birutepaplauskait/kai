@@ -589,9 +589,9 @@ export default function App() {
               className="h-full w-full z-10"
             >
               <TileLayer
-                attribution="&copy; OpenStreetMap"
-                url="https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png"
-              />
+  attribution="&copy; OpenStreetMap contributors"
+  url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+/>
               <RecenterMap lat={userLat} lng={userLng} />
 
               <Circle
