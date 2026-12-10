@@ -20,7 +20,9 @@ import {
   EyeOff,
   Calendar,
   Camera,
-  Trash2
+  Trash2,
+  LogOut,
+  KeyRound
 } from 'lucide-react';
 
 /**
@@ -35,7 +37,7 @@ const CATEGORIES = [
     pillActive: 'bg-[#1C1917] text-white border-[#1C1917]',
     pillIdle: 'bg-stone-100 text-stone-700 border-stone-200 hover:bg-stone-200/80',
     badge: 'bg-stone-100 text-stone-800 border-stone-200',
-    pinBg: 'bg-stone-800',
+    pinColor: '#1C1917',
     dot: 'bg-stone-600'
   },
   {
@@ -45,7 +47,7 @@ const CATEGORIES = [
     pillActive: 'bg-violet-600 text-white border-violet-600',
     pillIdle: 'bg-violet-50 text-violet-700 border-violet-200 hover:bg-violet-100',
     badge: 'bg-violet-50 text-violet-700 border-violet-200',
-    pinBg: 'bg-violet-600',
+    pinColor: '#7C3AED',
     dot: 'bg-violet-500'
   },
   {
@@ -55,7 +57,7 @@ const CATEGORIES = [
     pillActive: 'bg-emerald-600 text-white border-emerald-600',
     pillIdle: 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100',
     badge: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-    pinBg: 'bg-emerald-600',
+    pinColor: '#059669',
     dot: 'bg-emerald-500'
   },
   {
@@ -65,7 +67,7 @@ const CATEGORIES = [
     pillActive: 'bg-amber-600 text-white border-amber-600',
     pillIdle: 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100',
     badge: 'bg-amber-50 text-amber-800 border-amber-200',
-    pinBg: 'bg-amber-600',
+    pinColor: '#D97706',
     dot: 'bg-amber-500'
   },
   {
@@ -75,7 +77,7 @@ const CATEGORIES = [
     pillActive: 'bg-rose-600 text-white border-rose-600',
     pillIdle: 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100',
     badge: 'bg-rose-50 text-rose-700 border-rose-200',
-    pinBg: 'bg-rose-600',
+    pinColor: '#E11D48',
     dot: 'bg-rose-500'
   },
   {
@@ -85,7 +87,7 @@ const CATEGORIES = [
     pillActive: 'bg-sky-600 text-white border-sky-600',
     pillIdle: 'bg-sky-50 text-sky-700 border-sky-200 hover:bg-sky-100',
     badge: 'bg-sky-50 text-sky-700 border-sky-200',
-    pinBg: 'bg-sky-600',
+    pinColor: '#0284C7',
     dot: 'bg-sky-500'
   },
   {
@@ -95,7 +97,7 @@ const CATEGORIES = [
     pillActive: 'bg-orange-600 text-white border-orange-600',
     pillIdle: 'bg-orange-50 text-orange-700 border-orange-200 hover:bg-orange-100',
     badge: 'bg-orange-50 text-orange-700 border-orange-200',
-    pinBg: 'bg-orange-600',
+    pinColor: '#EA580C',
     dot: 'bg-orange-500'
   }
 ];
@@ -131,7 +133,6 @@ const UI_TEXT = {
     brandSub: 'Vilniaus kaimynų veiklos ir susitikimai',
     addPost: '+ Skelbimas',
     radiusLabel: 'Paieškos spindulys',
-    filterBtn: 'Filtras',
     privacyNote: 'Žemėlapyje matomi tik užsiėmimų taškai ir jūsų orientacinė vieta (AŠ). Kitų žmonių buvimo vieta nerodoma.',
     mePinLabel: 'AŠ',
     meCardTitle: 'Jūsų orientacinė vieta',
@@ -199,13 +200,29 @@ const UI_TEXT = {
     createdToast: 'Užsiėmimas paskelbtas žemėlapyje ir sraute!',
     updatedToast: 'Užsiėmimas sėkmingai atnaujintas!',
     deletedToast: 'Užsiėmimas pašalintas.',
-    joinedIntroPrefix: 'Labas! Norėčiau prisijungti prie užsiėmimo:'
+    joinedIntroPrefix: 'Labas! Norėčiau prisijungti prie užsiėmimo:',
+    authLoginTab: 'Prisijungti',
+    authRegisterTab: 'Registruotis',
+    authSubtitle: 'Prisijunkite prie Vilniaus kaimynų bendruomenės',
+    authRegisterSubtitle: 'Sukurkite paskyrą per Google, Facebook arba el. paštą',
+    googleAuthBtn: 'Tęsti su Google',
+    facebookAuthBtn: 'Tęsti su Facebook',
+    emailLabel: 'El. paštas',
+    passwordLabel: 'Slaptažodis',
+    emailLoginBtn: 'Prisijungti su el. paštu',
+    emailRegisterBtn: 'Registruotis su el. paštu',
+    logoutBtn: 'Atsijungti',
+    signedInVia: 'Prisijungta per',
+    mapsKeyMissingTitle: 'Nerastas Google Maps API raktas',
+    mapsKeyMissingDesc: 'Pridėkite VITE_GOOGLE_MAPS_API_KEY į .env failą arba įklijuokite raktą žemiau, kad užsikrautų Google žemėlapis.',
+    mapsKeyPlaceholder: 'Įklijuokite Google Maps API raktą (AIza...)',
+    mapsSaveKeyBtn: 'Išsaugoti ir įkelti žemėlapį',
+    mapsLoading: 'Kraunamas Google Maps žemėlapis...'
   },
   en: {
     brandSub: 'Vilnius neighborhood activities & meetups',
     addPost: '+ Activity',
     radiusLabel: 'Search radius',
-    filterBtn: 'Filter',
     privacyNote: 'Only activity pins and your approximate ME marker appear on the map. Other people’s locations are never shown.',
     mePinLabel: 'ME',
     meCardTitle: 'Your approximate area',
@@ -273,7 +290,24 @@ const UI_TEXT = {
     createdToast: 'Activity published to map and feed!',
     updatedToast: 'Activity updated!',
     deletedToast: 'Activity removed.',
-    joinedIntroPrefix: 'Hi! I would love to join your activity:'
+    joinedIntroPrefix: 'Hi! I would love to join your activity:',
+    authLoginTab: 'Sign In',
+    authRegisterTab: 'Sign Up',
+    authSubtitle: 'Join the Vilnius neighborhood activity community',
+    authRegisterSubtitle: 'Create an account with Google, Facebook, or email',
+    googleAuthBtn: 'Continue with Google',
+    facebookAuthBtn: 'Continue with Facebook',
+    emailLabel: 'Email',
+    passwordLabel: 'Password',
+    emailLoginBtn: 'Sign In with Email',
+    emailRegisterBtn: 'Sign Up with Email',
+    logoutBtn: 'Sign Out',
+    signedInVia: 'Signed in via',
+    mapsKeyMissingTitle: 'Google Maps API key not detected',
+    mapsKeyMissingDesc: 'Add VITE_GOOGLE_MAPS_API_KEY in your .env file or paste your key below to load Google Maps.',
+    mapsKeyPlaceholder: 'Paste Google Maps API key (AIza...)',
+    mapsSaveKeyBtn: 'Save & Load Map',
+    mapsLoading: 'Loading Google Maps...'
   }
 };
 
@@ -525,36 +559,111 @@ function calculateDistanceMeters(lat1, lng1, lat2, lng2) {
   return Math.round(R * c);
 }
 
-function formatDistance(meters, lang) {
+function formatDistance(meters) {
   if (meters < 1000) return `${meters} m`;
-  const km = (meters / 1000).toFixed(1);
-  return lang === 'lt' ? `${km} km` : `${km} km`;
+  return `${(meters / 1000).toFixed(1)} km`;
 }
 
-async function geocodeVilniusAddress(address, fallbackLat, fallbackLng) {
+function resolveGoogleMapsApiKey() {
+  if (typeof window !== 'undefined') {
+    const winKey =
+      window.__GOOGLE_MAPS_API_KEY__ ||
+      window.__VITE_GOOGLE_MAPS_API_KEY__ ||
+      '';
+    if (winKey && String(winKey).trim()) {
+      return String(winKey).trim();
+    }
+    if (window.localStorage) {
+      return window.localStorage.getItem('kimo_google_maps_api_key') || '';
+    }
+  }
+  return '';
+}
+
+function loadGoogleMapsScript(apiKey) {
+  return new Promise((resolve, reject) => {
+    if (!apiKey) {
+      reject(new Error('Missing Google Maps API key'));
+      return;
+    }
+    if (window.google && window.google.maps) {
+      resolve(window.google.maps);
+      return;
+    }
+
+    const existingScript = document.querySelector('script[data-kimo-google-maps="true"]');
+    if (existingScript) {
+      existingScript.addEventListener('load', () => {
+        if (window.google && window.google.maps) resolve(window.google.maps);
+        else reject(new Error('Google Maps failed to initialize'));
+      });
+      existingScript.addEventListener('error', () => reject(new Error('Google Maps script error')));
+      return;
+    }
+
+    const script = document.createElement('script');
+    script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(apiKey)}&libraries=places`;
+    script.async = true;
+    script.defer = true;
+    script.dataset.kimoGoogleMaps = 'true';
+    script.onload = () => {
+      if (window.google && window.google.maps) {
+        resolve(window.google.maps);
+      } else {
+        reject(new Error('Google Maps object unavailable'));
+      }
+    };
+    script.onerror = () => reject(new Error('Failed to load Google Maps JS API'));
+    document.head.appendChild(script);
+  });
+}
+
+async function geocodeVilniusAddress(address, fallbackLat, fallbackLng, apiKey) {
   const clean = address.trim();
   if (!clean) {
     return { lat: fallbackLat + 0.0012, lng: fallbackLng + 0.0014 };
   }
 
-  try {
-    const query = clean.toLowerCase().includes('vilnius') ? clean : `${clean}, Vilnius, Lithuania`;
-    const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(query)}`;
-    const response = await fetch(url, {
-      headers: { Accept: 'application/json' }
-    });
-    if (response.ok) {
-      const results = await response.json();
-      if (Array.isArray(results) && results.length > 0) {
-        const parsedLat = parseFloat(results[0].lat);
-        const parsedLng = parseFloat(results[0].lon);
-        if (!Number.isNaN(parsedLat) && !Number.isNaN(parsedLng)) {
-          return { lat: parsedLat, lng: parsedLng };
+  const query = clean.toLowerCase().includes('vilnius') ? clean : `${clean}, Vilnius, Lithuania`;
+
+  if (window.google && window.google.maps && window.google.maps.Geocoder) {
+    try {
+      const geocoder = new window.google.maps.Geocoder();
+      const result = await new Promise((resolve, reject) => {
+        geocoder.geocode({ address: query }, (results, status) => {
+          if (status === 'OK' && results && results[0]?.geometry?.location) {
+            resolve({
+              lat: results[0].geometry.location.lat(),
+              lng: results[0].geometry.location.lng()
+            });
+          } else {
+            reject(new Error(status));
+          }
+        });
+      });
+      if (result && !Number.isNaN(result.lat) && !Number.isNaN(result.lng)) {
+        return result;
+      }
+    } catch {
+      // Pereiname prie REST / atsarginės logikos
+    }
+  }
+
+  if (apiKey) {
+    try {
+      const res = await fetch(
+        `https://maps.googleapis.com/maps/api/geocode/json?address=${encodeURIComponent(query)}&key=${encodeURIComponent(apiKey)}`
+      );
+      if (res.ok) {
+        const data = await res.json();
+        const loc = data?.results?.[0]?.geometry?.location;
+        if (loc && typeof loc.lat === 'number' && typeof loc.lng === 'number') {
+          return { lat: loc.lat, lng: loc.lng };
         }
       }
+    } catch {
+      // Atsarginis poslinkis
     }
-  } catch {
-    // Jei tinklas blokuoja išorinį geokodavimą, naudojame deterministinį poslinkį Vilniuje
   }
 
   let hash = 0;
@@ -570,10 +679,14 @@ async function geocodeVilniusAddress(address, fallbackLat, fallbackLng) {
 }
 
 /**
- * Interaktyvus Vilniaus žemėlapio komponentas (be jokio kito naudotojo buvimo vietos žymeklio –
- * rodoma tik jūsų orientacinė vieta AŠ / ME ir pačių užsiėmimų taškai su kategorijų spalvomis).
+ * Tikras Google Maps žemėlapio komponentas:
+ * - naudoja jūsų Google Maps API raktą
+ * - rodo tik jūsų orientacinę žymą (AŠ / ME) ir paieškos spindulio apskritimą
+ * - rodo užsiėmimų taškus su kategorijų spalvomis (jokių kitų žmonių buvimo vietos taškų)
  */
-function VilniusInteractiveMap({
+function GoogleVilniusMap({
+  apiKey,
+  onSaveApiKey,
   lang,
   meLabel,
   meLat,
@@ -585,227 +698,221 @@ function VilniusInteractiveMap({
   onSelectMe,
   centerCoords
 }) {
-  const containerRef = useRef(null);
-  const [size, setSize] = useState({ width: 420, height: 500 });
-  const [panOffset, setPanOffset] = useState({ x: 0, y: 0 });
-  const dragStateRef = useRef({ dragging: false, startX: 0, startY: 0, origX: 0, origY: 0 });
+  const mapDivRef = useRef(null);
+  const mapInstanceRef = useRef(null);
+  const circleRef = useRef(null);
+  const meMarkerRef = useRef(null);
+  const activityMarkersRef = useRef([]);
+
+  const [mapsReady, setMapsReady] = useState(false);
+  const [mapsError, setMapsError] = useState('');
+  const [draftKey, setDraftKey] = useState(apiKey);
 
   useEffect(() => {
-    setPanOffset({ x: 0, y: 0 });
-  }, [centerCoords.lat, centerCoords.lng]);
+    setDraftKey(apiKey);
+  }, [apiKey]);
 
   useEffect(() => {
-    const updateSize = () => {
-      if (containerRef.current) {
-        const rect = containerRef.current.getBoundingClientRect();
-        setSize({
-          width: Math.max(280, Math.round(rect.width)),
-          height: Math.max(300, Math.round(rect.height))
-        });
-      }
+    if (!apiKey) {
+      setMapsReady(false);
+      setMapsError('');
+      return;
+    }
+
+    let cancelled = false;
+    setMapsError('');
+
+    loadGoogleMapsScript(apiKey)
+      .then((maps) => {
+        if (cancelled || !mapDivRef.current) return;
+        if (!mapInstanceRef.current) {
+          mapInstanceRef.current = new maps.Map(mapDivRef.current, {
+            center: { lat: centerCoords.lat, lng: centerCoords.lng },
+            zoom: 14,
+            disableDefaultUI: false,
+            zoomControl: true,
+            streetViewControl: false,
+            mapTypeControl: false,
+            fullscreenControl: false
+          });
+        }
+        setMapsReady(true);
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setMapsError(err?.message || 'Google Maps error');
+          setMapsReady(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
     };
-    updateSize();
-    window.addEventListener('resize', updateSize);
-    return () => window.removeEventListener('resize', updateSize);
-  }, []);
+  }, [apiKey]);
 
-  const metersPerPixel = Math.max(5.5, (radiusMeters * 2.4) / Math.min(size.width, size.height));
-  const latPerPixel = metersPerPixel / 111320;
-  const lngPerPixel = metersPerPixel / (111320 * Math.cos((centerCoords.lat * Math.PI) / 180));
+  useEffect(() => {
+    if (!mapsReady || !mapInstanceRef.current || !window.google?.maps) return;
+    mapInstanceRef.current.panTo({ lat: centerCoords.lat, lng: centerCoords.lng });
+  }, [mapsReady, centerCoords.lat, centerCoords.lng]);
 
-  const projectToScreen = (lat, lng) => {
-    const dx = (lng - centerCoords.lng) / lngPerPixel + size.width / 2 + panOffset.x;
-    const dy = (centerCoords.lat - lat) / latPerPixel + size.height / 2 + panOffset.y;
-    return { x: dx, y: dy };
-  };
+  useEffect(() => {
+    if (!mapsReady || !mapInstanceRef.current || !window.google?.maps) return;
+    const maps = window.google.maps;
 
-  const handlePointerDown = (e) => {
-    if (e.target.closest('button')) return;
-    const clientX = e.touches ? e.touches[0].clientX : e.clientX;
-    const clientY = e.touches ? e.touches[0].clientY : e.clientY;
-    dragStateRef.current = {
-      dragging: true,
-      startX: clientX,
-      startY: clientY,
-      origX: panOffset.x,
-      origY: panOffset.y
-    };
-  };
+    if (!circleRef.current) {
+      circleRef.current = new maps.Circle({
+        map: mapInstanceRef.current,
+        center: { lat: meLat, lng: meLng },
+        radius: radiusMeters,
+        strokeColor: '#D95D39',
+        strokeOpacity: 0.7,
+        strokeWeight: 2,
+        fillColor: '#D95D39',
+        fillOpacity: 0.1
+      });
+    } else {
+      circleRef.current.setCenter({ lat: meLat, lng: meLng });
+      circleRef.current.setRadius(radiusMeters);
+    }
 
-  const handlePointerMove = (e) => {
-    if (!dragStateRef.current.dragging) return;
-    const clientX = e.touches ? e.touches[0].clientX : e.clientX;
-    const clientY = e.touches ? e.touches[0].clientY : e.clientY;
-    setPanOffset({
-      x: dragStateRef.current.origX + (clientX - dragStateRef.current.startX),
-      y: dragStateRef.current.origY + (clientY - dragStateRef.current.startY)
+    const meSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="44" height="44" viewBox="0 0 44 44">
+      <circle cx="22" cy="22" r="19" fill="#1C1917" stroke="#FFFFFF" stroke-width="3"/>
+      <text x="22" y="26" text-anchor="middle" fill="#FFFBEB" font-family="sans-serif" font-size="11" font-weight="800">${meLabel}</text>
+    </svg>`;
+
+    if (!meMarkerRef.current) {
+      meMarkerRef.current = new maps.Marker({
+        map: mapInstanceRef.current,
+        position: { lat: meLat, lng: meLng },
+        title: meLabel,
+        zIndex: 999,
+        icon: {
+          url: `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(meSvg)}`,
+          scaledSize: new maps.Size(44, 44),
+          anchor: new maps.Point(22, 22)
+        }
+      });
+      meMarkerRef.current.addListener('click', () => {
+        onSelectMe();
+      });
+    } else {
+      meMarkerRef.current.setPosition({ lat: meLat, lng: meLng });
+      meMarkerRef.current.setTitle(meLabel);
+      meMarkerRef.current.setIcon({
+        url: `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(meSvg)}`,
+        scaledSize: new maps.Size(44, 44),
+        anchor: new maps.Point(22, 22)
+      });
+    }
+  }, [mapsReady, meLat, meLng, radiusMeters, meLabel, onSelectMe]);
+
+  useEffect(() => {
+    if (!mapsReady || !mapInstanceRef.current || !window.google?.maps) return;
+    const maps = window.google.maps;
+
+    activityMarkersRef.current.forEach((m) => m.setMap(null));
+    activityMarkersRef.current = [];
+
+    activities.forEach((act) => {
+      const catObj = CATEGORIES.find((c) => c.id === act.categoryId) || CATEGORIES[0];
+      const isSelected = selectedActivityId === act.id;
+      const fill = isSelected ? '#1C1917' : catObj.pinColor;
+      const pinSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="36" height="44" viewBox="0 0 36 44">
+        <path d="M18 2C9.7 2 3 8.7 3 17c0 11.2 15 25 15 25s15-13.8 15-25C33 8.7 26.3 2 18 2z" fill="${fill}" stroke="#FFFFFF" stroke-width="2.5"/>
+        <circle cx="18" cy="16" r="5.5" fill="#FFFFFF"/>
+      </svg>`;
+
+      const marker = new maps.Marker({
+        map: mapInstanceRef.current,
+        position: { lat: act.lat, lng: act.lng },
+        title: lang === 'lt' ? act.titleLt : act.titleEn,
+        zIndex: isSelected ? 500 : 100,
+        icon: {
+          url: `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(pinSvg)}`,
+          scaledSize: new maps.Size(isSelected ? 40 : 34, isSelected ? 48 : 42),
+          anchor: new maps.Point(isSelected ? 20 : 17, isSelected ? 48 : 42)
+        }
+      });
+
+      marker.addListener('click', () => {
+        onSelectActivity(act.id);
+      });
+
+      activityMarkersRef.current.push(marker);
     });
-  };
+  }, [mapsReady, activities, selectedActivityId, lang, onSelectActivity]);
 
-  const handlePointerUp = () => {
-    dragStateRef.current.dragging = false;
-  };
-
-  const mePos = projectToScreen(meLat, meLng);
-  const radiusPx = Math.max(46, radiusMeters / metersPerPixel);
-
-  const nerisPoints = [
-    [54.703, 25.302],
-    [54.696, 25.286],
-    [54.692, 25.268],
-    [54.688, 25.252],
-    [54.678, 25.245]
-  ].map(([lat, lng]) => projectToScreen(lat, lng));
-
-  const nerisPath =
-    nerisPoints.length > 1
-      ? `M ${nerisPoints[0].x} ${nerisPoints[0].y} ` +
-        nerisPoints
-          .slice(1)
-          .map((p) => `L ${p.x} ${p.y}`)
-          .join(' ')
-      : '';
-
-  const vingisPos = projectToScreen(54.6825, 25.243);
-  const bernardinePos = projectToScreen(54.6835, 25.296);
-
-  const districtLabels = [
-    { name: 'Naujamiestis', lat: 54.677, lng: 25.271 },
-    { name: 'Senamiestis', lat: 54.6825, lng: 25.288 },
-    { name: 'Žvėrynas', lat: 54.692, lng: 25.259 },
-    { name: 'Užupis', lat: 54.6805, lng: 25.298 },
-    { name: 'Šnipiškės', lat: 54.698, lng: 25.28 }
-  ];
+  if (!apiKey || mapsError) {
+    const t = UI_TEXT[lang];
+    return (
+      <div className="w-full h-full bg-[#FAF8F5] flex items-center justify-center p-5">
+        <div className="w-full max-w-sm bg-white rounded-3xl p-5 border border-stone-200 shadow-sm space-y-3">
+          <div className="flex items-center gap-2 text-[#D95D39]">
+            <KeyRound className="w-5 h-5 shrink-0" />
+            <h3 className="text-sm font-extrabold text-[#1C1917]">
+              {mapsError ? mapsError : t.mapsKeyMissingTitle}
+            </h3>
+          </div>
+          <p className="text-xs text-stone-600 leading-relaxed">{t.mapsKeyMissingDesc}</p>
+          <input
+            type="text"
+            value={draftKey}
+            onChange={(e) => setDraftKey(e.target.value)}
+            placeholder={t.mapsKeyPlaceholder}
+            className="w-full px-3.5 py-2.5 rounded-2xl bg-stone-100 text-xs text-[#1C1917] outline-none"
+          />
+          <button
+            type="button"
+            onClick={() => onSaveApiKey(draftKey.trim())}
+            className="w-full py-2.5 rounded-2xl bg-[#D95D39] hover:bg-[#c24d2b] text-white text-xs font-bold transition cursor-pointer"
+          >
+            {t.mapsSaveKeyBtn}
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
-    <div
-      ref={containerRef}
-      onMouseDown={handlePointerDown}
-      onMouseMove={handlePointerMove}
-      onMouseUp={handlePointerUp}
-      onMouseLeave={handlePointerUp}
-      onTouchStart={handlePointerDown}
-      onTouchMove={handlePointerMove}
-      onTouchEnd={handlePointerUp}
-      className="relative w-full h-full bg-[#EFECE6] overflow-hidden select-none cursor-grab active:cursor-grabbing"
-    >
-      <svg
-        width={size.width}
-        height={size.height}
-        className="absolute inset-0 pointer-events-none"
-      >
-        <defs>
-          <pattern id="vilniusGrid" width="56" height="56" patternUnits="userSpaceOnUse">
-            <path
-              d="M 56 0 L 0 0 0 56"
-              fill="none"
-              stroke="#E2DDD3"
-              strokeWidth="1"
-            />
-          </pattern>
-        </defs>
-        <rect width={size.width} height={size.height} fill="url(#vilniusGrid)" />
-
-        <circle
-          cx={vingisPos.x}
-          cy={vingisPos.y}
-          r={Math.max(48, 650 / metersPerPixel)}
-          fill="#DCEAD8"
-          opacity="0.85"
-        />
-        <circle
-          cx={bernardinePos.x}
-          cy={bernardinePos.y}
-          r={Math.max(28, 320 / metersPerPixel)}
-          fill="#DCEAD8"
-          opacity="0.85"
-        />
-
-        {nerisPath && (
-          <path
-            d={nerisPath}
-            fill="none"
-            stroke="#BDD8E8"
-            strokeWidth={Math.max(14, 95 / metersPerPixel)}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        )}
-
-        <circle
-          cx={mePos.x}
-          cy={mePos.y}
-          r={radiusPx}
-          fill="#D95D39"
-          fillOpacity="0.09"
-          stroke="#D95D39"
-          strokeOpacity="0.45"
-          strokeWidth="2"
-          strokeDasharray="6 6"
-        />
-
-        {districtLabels.map((d) => {
-          const pt = projectToScreen(d.lat, d.lng);
-          return (
-            <text
-              key={d.name}
-              x={pt.x}
-              y={pt.y}
-              textAnchor="middle"
-              fill="#78716C"
-              fontSize="11"
-              fontWeight="700"
-              letterSpacing="0.04em"
-            >
-              {d.name.toUpperCase()}
-            </text>
-          );
-        })}
-      </svg>
-
-      {/* Užsiėmimų taškai žemėlapyje su kategorijų spalvomis */}
-      {activities.map((act) => {
-        const pt = projectToScreen(act.lat, act.lng);
-        const isSelected = selectedActivityId === act.id;
-        const catObj = CATEGORIES.find((c) => c.id === act.categoryId) || CATEGORIES[0];
-        return (
-          <button
-            key={act.id}
-            type="button"
-            onClick={() => onSelectActivity(act.id)}
-            style={{ left: `${pt.x}px`, top: `${pt.y}px` }}
-            className={`-translate-x-1/2 -translate-y-1/2 absolute transition-transform cursor-pointer ${
-              isSelected ? 'z-30 scale-110' : 'z-10 hover:scale-105'
-            }`}
-          >
-            <div
-              className={`px-2.5 py-1 rounded-full text-[11px] font-bold shadow-md border-2 border-white flex items-center gap-1 whitespace-nowrap text-white ${
-                isSelected
-                  ? 'bg-stone-900 ring-4 ring-orange-500/40'
-                  : catObj.pinBg
-              }`}
-            >
-              <MapPin className="w-3 h-3 shrink-0" />
-              <span className="max-w-[115px] truncate">
-                {lang === 'lt' ? act.titleLt : act.titleEn}
-              </span>
-            </div>
-          </button>
-        );
-      })}
-
-      {/* Tik jūsų orientacinė žyma AŠ / ME */}
-      <button
-        type="button"
-        onClick={onSelectMe}
-        style={{ left: `${mePos.x}px`, top: `${mePos.y}px` }}
-        className="-translate-x-1/2 -translate-y-1/2 absolute z-20 cursor-pointer group"
-      >
-        <div className="w-11 h-11 rounded-full bg-[#1C1917] text-amber-50 border-3 border-white shadow-lg flex items-center justify-center text-xs font-extrabold tracking-wider group-hover:scale-105 transition">
-          {meLabel}
+    <div className="relative w-full h-full">
+      <div ref={mapDivRef} className="w-full h-full" />
+      {!mapsReady && (
+        <div className="absolute inset-0 bg-[#FAF8F5]/90 flex items-center justify-center text-xs font-bold text-stone-600">
+          {UI_TEXT[lang].mapsLoading}
         </div>
-      </button>
+      )}
     </div>
+  );
+}
+
+function GoogleIcon() {
+  return (
+    <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+      <path
+        fill="#4285F4"
+        d="M23.49 12.27c0-.78-.07-1.54-.2-2.27H12v4.51h6.47c-.28 1.5-1.12 2.77-2.39 3.62v3.01h3.87c2.26-2.08 3.54-5.15 3.54-9.48z"
+      />
+      <path
+        fill="#34A853"
+        d="M12 24c3.24 0 5.95-1.08 7.94-2.91l-3.87-3.01c-1.08.72-2.45 1.15-4.07 1.15-3.13 0-5.78-2.11-6.73-4.96H1.22v3.11C3.2 21.31 7.27 24 12 24z"
+      />
+      <path
+        fill="#FBBC05"
+        d="M5.27 14.27c-.24-.72-.38-1.49-.38-2.27s.14-1.55.38-2.27V6.62H1.22A11.99 11.99 0 0 0 0 12c0 1.94.46 3.77 1.22 5.38l4.05-3.11z"
+      />
+      <path
+        fill="#EA4335"
+        d="M12 4.75c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0 7.27 0 3.2 2.69 1.22 6.62l4.05 3.11c.95-2.85 3.6-4.98 6.73-4.98z"
+      />
+    </svg>
+  );
+}
+
+function FacebookIcon() {
+  return (
+    <svg className="w-4 h-4 shrink-0 fill-current" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M22.675 0h-21.35C.597 0 0 .597 0 1.325v21.351C0 23.403.597 24 1.325 24H12.82v-9.294H9.692v-3.622h3.128V8.413c0-3.1 1.893-4.788 4.659-4.788 1.325 0 2.463.099 2.795.143v3.24l-1.918.001c-1.504 0-1.795.715-1.795 1.763v2.313h3.587l-.467 3.622h-3.12V24h6.116c.73 0 1.323-.597 1.323-1.324V1.325C24 .597 23.403 0 22.675 0z" />
+    </svg>
   );
 }
 
@@ -818,6 +925,14 @@ export default function App() {
   });
 
   const t = UI_TEXT[lang];
+
+  const [isAuthenticated, setIsAuthenticated] = useState(true);
+  const [authMode, setAuthMode] = useState('login');
+  const [authProvider, setAuthProvider] = useState('Google');
+  const [authEmail, setAuthEmail] = useState('');
+  const [authPassword, setAuthPassword] = useState('');
+
+  const [mapsApiKey, setMapsApiKey] = useState(() => resolveGoogleMapsApiKey());
 
   const [activeTab, setActiveTab] = useState('MAP');
   const [selectedCategory, setSelectedCategory] = useState('all');
@@ -871,6 +986,64 @@ export default function App() {
     setTimeout(() => {
       setToast((prev) => (prev === msg ? '' : prev));
     }, 3200);
+  };
+
+  const handleSaveMapsKey = (keyVal) => {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      if (keyVal) {
+        window.localStorage.setItem('kimo_google_maps_api_key', keyVal);
+      } else {
+        window.localStorage.removeItem('kimo_google_maps_api_key');
+      }
+    }
+    setMapsApiKey(keyVal);
+  };
+
+  const handleSocialAuth = (provider) => {
+    const providerName =
+      provider === 'Google'
+        ? authMode === 'register'
+          ? 'Ieva K. (Google)'
+          : 'Ieva M. (Google)'
+        : authMode === 'register'
+        ? 'Ieva K. (Facebook)'
+        : 'Ieva M. (Facebook)';
+
+    setAuthProvider(provider);
+    setProfile((prev) => ({ ...prev, name: providerName }));
+    setProfileDraft((prev) => ({ ...prev, name: providerName }));
+    setIsAuthenticated(true);
+    notify(
+      lang === 'lt'
+        ? `${authMode === 'register' ? 'Paskyra sukurta' : 'Prisijungta'} per ${provider}!`
+        : `${authMode === 'register' ? 'Signed up' : 'Signed in'} with ${provider}!`
+    );
+  };
+
+  const handleEmailAuth = (e) => {
+    e.preventDefault();
+    const cleanedEmail = authEmail.trim();
+    const derivedName = cleanedEmail
+      ? cleanedEmail.split('@')[0].replace(/[._-]+/g, ' ')
+      : lang === 'lt'
+      ? 'Ieva M.'
+      : 'Ieva M.';
+    const formattedName = derivedName.charAt(0).toUpperCase() + derivedName.slice(1);
+
+    setAuthProvider('Email');
+    setProfile((prev) => ({ ...prev, name: formattedName }));
+    setProfileDraft((prev) => ({ ...prev, name: formattedName }));
+    setIsAuthenticated(true);
+    notify(
+      lang === 'lt'
+        ? `${authMode === 'register' ? 'Registracija sėkminga' : 'Sėkmingai prisijungėte'}!`
+        : `${authMode === 'register' ? 'Registration complete' : 'Welcome back'}!`
+    );
+  };
+
+  const handleLogout = () => {
+    setIsAuthenticated(false);
+    setAuthMode('login');
   };
 
   const enrichedActivities = useMemo(() => {
@@ -1110,7 +1283,7 @@ export default function App() {
       };
       if (existingAct && existingAct.address !== cleanAddr) {
         setIsGeocoding(true);
-        coords = await geocodeVilniusAddress(cleanAddr, profile.lat, profile.lng);
+        coords = await geocodeVilniusAddress(cleanAddr, profile.lat, profile.lng, mapsApiKey);
         setIsGeocoding(false);
       }
 
@@ -1150,7 +1323,7 @@ export default function App() {
     }
 
     setIsGeocoding(true);
-    const coords = await geocodeVilniusAddress(cleanAddr, profile.lat, profile.lng);
+    const coords = await geocodeVilniusAddress(cleanAddr, profile.lat, profile.lng, mapsApiKey);
     setIsGeocoding(false);
 
     const created = {
@@ -1258,10 +1431,160 @@ export default function App() {
     });
   };
 
+  const showCategoryBar = activeTab === 'MAP' || activeTab === 'FEED';
+
+  if (!isAuthenticated) {
+    return (
+      <div className="min-h-screen w-full bg-[#EFECE6] flex justify-center items-center sm:p-4 font-sans text-[#1C1917]">
+        <div className="w-full max-w-md min-h-screen sm:min-h-0 sm:h-[850px] bg-[#FAF8F5] sm:rounded-[34px] sm:shadow-2xl sm:border sm:border-stone-200/90 flex flex-col justify-between p-6 overflow-y-auto">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <span className="w-2.5 h-2.5 rounded-full bg-[#D95D39]" />
+              <span className="text-lg font-extrabold tracking-tight text-[#1C1917]">
+                KIMO<span className="text-[#D95D39]">.</span>
+              </span>
+              <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-orange-50 text-[#D95D39] border border-orange-200/70">
+                Vilnius
+              </span>
+            </div>
+
+            <div
+              role="group"
+              aria-label="Language switcher"
+              className="flex items-center bg-stone-100 p-0.5 rounded-full border border-stone-200/80"
+            >
+              <button
+                type="button"
+                onClick={() => setLang('lt')}
+                className={`px-2.5 py-1 rounded-full text-[11px] font-bold transition cursor-pointer ${
+                  lang === 'lt' ? 'bg-[#1C1917] text-white' : 'text-stone-600'
+                }`}
+              >
+                LT
+              </button>
+              <button
+                type="button"
+                onClick={() => setLang('en')}
+                className={`px-2.5 py-1 rounded-full text-[11px] font-bold transition cursor-pointer ${
+                  lang === 'en' ? 'bg-[#1C1917] text-white' : 'text-stone-600'
+                }`}
+              >
+                EN
+              </button>
+            </div>
+          </div>
+
+          <div className="my-auto py-4 space-y-4">
+            <div className="text-center space-y-1">
+              <h1 className="text-2xl font-extrabold text-[#1C1917]">
+                {authMode === 'login' ? t.authLoginTab : t.authRegisterTab}
+              </h1>
+              <p className="text-xs text-stone-500">
+                {authMode === 'login' ? t.authSubtitle : t.authRegisterSubtitle}
+              </p>
+            </div>
+
+            <div className="grid grid-cols-2 bg-stone-100 p-1 rounded-2xl border border-stone-200/70">
+              <button
+                type="button"
+                onClick={() => setAuthMode('login')}
+                className={`py-2 rounded-xl text-xs font-bold transition cursor-pointer ${
+                  authMode === 'login' ? 'bg-white text-[#1C1917] shadow-2xs' : 'text-stone-500'
+                }`}
+              >
+                {t.authLoginTab}
+              </button>
+              <button
+                type="button"
+                onClick={() => setAuthMode('register')}
+                className={`py-2 rounded-xl text-xs font-bold transition cursor-pointer ${
+                  authMode === 'register' ? 'bg-white text-[#1C1917] shadow-2xs' : 'text-stone-500'
+                }`}
+              >
+                {t.authRegisterTab}
+              </button>
+            </div>
+
+            {/* Google ir Facebook prisijungimo / registracijos mygtukai */}
+            <div className="space-y-2.5">
+              <button
+                type="button"
+                onClick={() => handleSocialAuth('Google')}
+                className="w-full py-3 px-4 rounded-2xl bg-white hover:bg-stone-50 border border-stone-200 text-xs font-bold text-[#1C1917] flex items-center justify-center gap-2.5 shadow-2xs transition cursor-pointer"
+              >
+                <GoogleIcon />
+                <span>{t.googleAuthBtn}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleSocialAuth('Facebook')}
+                className="w-full py-3 px-4 rounded-2xl bg-[#1877F2] hover:bg-[#1565D8] text-xs font-bold text-white flex items-center justify-center gap-2.5 shadow-2xs transition cursor-pointer"
+              >
+                <FacebookIcon />
+                <span>{t.facebookAuthBtn}</span>
+              </button>
+            </div>
+
+            <div className="relative py-1 flex items-center justify-center">
+              <div className="border-t border-stone-200 w-full" />
+              <span className="bg-[#FAF8F5] px-3 text-[11px] font-semibold text-stone-400 uppercase">
+                {lang === 'lt' ? 'arba' : 'or'}
+              </span>
+              <div className="border-t border-stone-200 w-full" />
+            </div>
+
+            <form
+              onSubmit={handleEmailAuth}
+              className="bg-white p-4 rounded-3xl border border-stone-200/80 space-y-3"
+            >
+              <div>
+                <label className="block text-[11px] font-bold text-stone-600 mb-1">
+                  {t.emailLabel}
+                </label>
+                <input
+                  type="email"
+                  required
+                  value={authEmail}
+                  onChange={(e) => setAuthEmail(e.target.value)}
+                  placeholder="ieva@kaimynas.lt"
+                  className="w-full px-3.5 py-2.5 rounded-2xl bg-stone-100 text-xs text-[#1C1917] outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-stone-600 mb-1">
+                  {t.passwordLabel}
+                </label>
+                <input
+                  type="password"
+                  required
+                  value={authPassword}
+                  onChange={(e) => setAuthPassword(e.target.value)}
+                  placeholder="••••••••"
+                  className="w-full px-3.5 py-2.5 rounded-2xl bg-stone-100 text-xs text-[#1C1917] outline-none"
+                />
+              </div>
+
+              <button
+                type="submit"
+                className="w-full py-3 rounded-2xl bg-[#1C1917] hover:bg-stone-800 text-white text-xs font-bold transition cursor-pointer"
+              >
+                {authMode === 'login' ? t.emailLoginBtn : t.emailRegisterBtn}
+              </button>
+            </form>
+          </div>
+
+          <p className="text-[11px] text-center text-stone-400">{t.privacyNote}</p>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen w-full bg-[#EFECE6] flex justify-center items-center sm:p-4 font-sans text-[#1C1917]">
       <div className="w-full max-w-md h-screen sm:h-[850px] bg-[#FAF8F5] sm:rounded-[34px] sm:shadow-2xl sm:border sm:border-stone-200/90 flex flex-col overflow-hidden relative">
-        {/* VIRŠUTINĖ ANTRAŠTĖ IR VISADA MATOMOS SPALVOTOS KATEGORIJOS */}
+        {/* VIRŠUTINĖ ANTRAŠTĖ (KATEGORIJŲ JUOSTA TIK ŽEMĖLAPYJE IR SRAUTE) */}
         <header className="bg-white/95 backdrop-blur-md border-b border-stone-200/80 z-30 shrink-0">
           <div className="px-4 pt-3.5 pb-2.5 flex items-center justify-between gap-2">
             <div className="min-w-0">
@@ -1307,18 +1630,20 @@ export default function App() {
                 </button>
               </div>
 
-              <button
-                type="button"
-                onClick={() => setShowRadiusDrawer((prev) => !prev)}
-                className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-bold border transition cursor-pointer ${
-                  showRadiusDrawer
-                    ? 'bg-orange-50 border-[#D95D39] text-[#D95D39]'
-                    : 'bg-white border-stone-200 text-stone-700 hover:bg-stone-50'
-                }`}
-              >
-                <SlidersHorizontal className="w-3.5 h-3.5" />
-                <span>{formatDistance(radiusMeters, lang)}</span>
-              </button>
+              {(activeTab === 'MAP' || activeTab === 'FEED') && (
+                <button
+                  type="button"
+                  onClick={() => setShowRadiusDrawer((prev) => !prev)}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-bold border transition cursor-pointer ${
+                    showRadiusDrawer
+                      ? 'bg-orange-50 border-[#D95D39] text-[#D95D39]'
+                      : 'bg-white border-stone-200 text-stone-700 hover:bg-stone-50'
+                  }`}
+                >
+                  <SlidersHorizontal className="w-3.5 h-3.5" />
+                  <span>{formatDistance(radiusMeters)}</span>
+                </button>
+              )}
 
               <button
                 type="button"
@@ -1330,12 +1655,12 @@ export default function App() {
             </div>
           </div>
 
-          {showRadiusDrawer && (
+          {showRadiusDrawer && (activeTab === 'MAP' || activeTab === 'FEED') && (
             <div className="px-4 py-3 bg-[#FAF8F5] border-t border-stone-200/70 space-y-2">
               <div className="flex items-center justify-between text-xs">
                 <span className="font-bold text-stone-700">{t.radiusLabel}</span>
                 <span className="font-extrabold text-[#D95D39]">
-                  {formatDistance(radiusMeters, lang)}
+                  {formatDistance(radiusMeters)}
                 </span>
               </div>
               <input
@@ -1354,29 +1679,31 @@ export default function App() {
             </div>
           )}
 
-          {/* Visada matoma horizontali kategorijų juosta su skirtingomis spalvomis */}
-          <div className="px-3 py-2 border-t border-stone-100 bg-white flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-            {CATEGORIES.map((cat) => {
-              const isActive = selectedCategory === cat.id;
-              return (
-                <button
-                  key={cat.id}
-                  type="button"
-                  onClick={() => setSelectedCategory(cat.id)}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap border transition cursor-pointer ${
-                    isActive ? cat.pillActive : cat.pillIdle
-                  }`}
-                >
-                  <span
-                    className={`w-2 h-2 rounded-full ${
-                      isActive ? 'bg-white' : cat.dot
+          {/* Kategorijų juosta rodoma tik Žemėlapio ir Srauto skirtukuose */}
+          {showCategoryBar && (
+            <div className="px-3 py-2 border-t border-stone-100 bg-white flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+              {CATEGORIES.map((cat) => {
+                const isActive = selectedCategory === cat.id;
+                return (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => setSelectedCategory(cat.id)}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap border transition cursor-pointer ${
+                      isActive ? cat.pillActive : cat.pillIdle
                     }`}
-                  />
-                  <span>{cat[lang]}</span>
-                </button>
-              );
-            })}
-          </div>
+                  >
+                    <span
+                      className={`w-2 h-2 rounded-full ${
+                        isActive ? 'bg-white' : cat.dot
+                      }`}
+                    />
+                    <span>{cat[lang]}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </header>
 
         {/* PRANEŠIMŲ JUOSTA (TOAST) */}
@@ -1395,10 +1722,12 @@ export default function App() {
 
         {/* PAGRINDINĖ TURINIO ERDVĖ */}
         <main className="flex-1 relative overflow-hidden flex flex-col">
-          {/* 1. ŽEMĖLAPIS */}
+          {/* 1. GOOGLE MAPS ŽEMĖLAPIS */}
           {activeTab === 'MAP' && (
             <div className="relative flex-1 w-full h-full">
-              <VilniusInteractiveMap
+              <GoogleVilniusMap
+                apiKey={mapsApiKey}
+                onSaveApiKey={handleSaveMapsKey}
                 lang={lang}
                 meLabel={t.mePinLabel}
                 meLat={profile.lat}
@@ -1417,18 +1746,20 @@ export default function App() {
                 centerCoords={mapCenter}
               />
 
-              <button
-                type="button"
-                onClick={() => {
-                  setMapCenter({ lat: profile.lat, lng: profile.lng });
-                  setShowMeCard(true);
-                  setSelectedActivityId(null);
-                }}
-                className="absolute top-3 right-3 z-20 inline-flex items-center gap-1.5 px-3 py-2 rounded-full bg-white/95 backdrop-blur-xs text-[#1C1917] text-xs font-bold shadow-md border border-stone-200 hover:bg-stone-50 cursor-pointer"
-              >
-                <LocateFixed className="w-3.5 h-3.5 text-[#D95D39]" />
-                <span>{t.centerOnMe}</span>
-              </button>
+              {mapsApiKey && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMapCenter({ lat: profile.lat, lng: profile.lng });
+                    setShowMeCard(true);
+                    setSelectedActivityId(null);
+                  }}
+                  className="absolute top-3 right-3 z-20 inline-flex items-center gap-1.5 px-3 py-2 rounded-full bg-white/95 backdrop-blur-xs text-[#1C1917] text-xs font-bold shadow-md border border-stone-200 hover:bg-stone-50 cursor-pointer"
+                >
+                  <LocateFixed className="w-3.5 h-3.5 text-[#D95D39]" />
+                  <span>{t.centerOnMe}</span>
+                </button>
+              )}
 
               {showMeCard && !selectedActivity && (
                 <div className="absolute bottom-3 left-3 right-3 z-30 bg-white/98 backdrop-blur-md rounded-3xl p-4 shadow-xl border border-stone-200/90">
@@ -1449,7 +1780,7 @@ export default function App() {
                   </div>
                   <p className="text-xs text-stone-600 mt-1.5">
                     {VILNIUS_DISTRICTS.find((d) => d.id === profile.districtId)?.[lang]} •{' '}
-                    {t.radiusLabel}: <strong>{formatDistance(radiusMeters, lang)}</strong>
+                    {t.radiusLabel}: <strong>{formatDistance(radiusMeters)}</strong>
                   </p>
                   <p className="text-[11px] text-[#2D6A4F] font-medium mt-1 flex items-center gap-1">
                     <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
@@ -1491,7 +1822,6 @@ export default function App() {
                       {selectedActivity.title}
                     </h3>
 
-                    {/* Paskelbusio žmogaus vardas ir nuotrauka */}
                     <div className="flex items-center gap-2 mt-1.5">
                       {selectedActivity.hostPhoto ? (
                         <img
@@ -1505,14 +1835,15 @@ export default function App() {
                         </div>
                       )}
                       <span className="text-xs font-semibold text-stone-700 truncate">
-                        {t.hostedBy}: <strong className="text-[#1C1917]">{selectedActivity.hostName}</strong>
+                        {t.hostedBy}:{' '}
+                        <strong className="text-[#1C1917]">{selectedActivity.hostName}</strong>
                       </span>
                     </div>
 
                     <p className="text-xs font-medium text-[#D95D39] mt-1 flex items-center gap-1">
                       <MapPin className="w-3.5 h-3.5 text-[#D95D39] shrink-0" />
                       <span className="truncate">
-                        {selectedActivity.address} • {formatDistance(selectedActivity.distance, lang)}{' '}
+                        {selectedActivity.address} • {formatDistance(selectedActivity.distance)}{' '}
                         {t.away}
                       </span>
                     </p>
@@ -1586,7 +1917,6 @@ export default function App() {
                       key={item.id}
                       className="bg-white rounded-3xl p-4 border border-stone-200/80 shadow-2xs space-y-2.5"
                     >
-                      {/* Autoriaus vardas, avataras / nuotrauka ir kategorija */}
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2.5 min-w-0">
                           {item.hostPhoto ? (
@@ -1612,7 +1942,7 @@ export default function App() {
                               )}
                             </div>
                             <p className="text-[11px] text-stone-500 truncate">
-                              {item.district} • {formatDistance(item.distance, lang)} {t.away}
+                              {item.district} • {formatDistance(item.distance)} {t.away}
                             </p>
                           </div>
                         </div>
@@ -1718,7 +2048,7 @@ export default function App() {
             </div>
           )}
 
-          {/* 3. ŽINUTĖS */}
+          {/* 3. ŽINUTĖS (be kategorijų filtro) */}
           {activeTab === 'MESSAGES' && (
             <div className="flex-1 flex flex-col overflow-hidden">
               {!activeThread ? (
@@ -1864,10 +2194,9 @@ export default function App() {
             </div>
           )}
 
-          {/* 4. PROFILIS */}
+          {/* 4. PROFILIS (be kategorijų filtro) */}
           {activeTab === 'PROFILE' && (
             <div className="flex-1 overflow-y-auto p-3.5 space-y-3.5">
-              {/* Profilio kortelė su nuotraukos įkėlimu */}
               <div className="bg-white rounded-3xl p-4 border border-stone-200/80 shadow-2xs flex items-center gap-3.5">
                 <div className="relative shrink-0">
                   {profileDraft.avatarUrl ? (
@@ -1909,6 +2238,9 @@ export default function App() {
                   </h2>
                   <p className="text-xs text-[#D95D39] font-semibold truncate">
                     📍 {VILNIUS_DISTRICTS.find((d) => d.id === profile.districtId)?.[lang]}
+                  </p>
+                  <p className="text-[11px] text-stone-400 mt-0.5">
+                    {t.signedInVia}: <strong>{authProvider}</strong>
                   </p>
                   <div className="flex items-center gap-2 mt-1.5">
                     <button
@@ -2077,7 +2409,6 @@ export default function App() {
                 </button>
               </form>
 
-              {/* Mano sukurti užsiėmimai su Redagavimo ir Ištrynimo mygtukais */}
               <div className="bg-white rounded-3xl p-4 border border-stone-200/80 shadow-2xs space-y-2.5">
                 <div className="flex items-center gap-1.5 text-xs font-extrabold text-[#1C1917]">
                   <Sparkles className="w-3.5 h-3.5 text-[#D95D39]" />
@@ -2148,6 +2479,15 @@ export default function App() {
                   </div>
                 )}
               </div>
+
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="w-full py-2.5 rounded-2xl bg-white hover:bg-rose-50 border border-stone-200 hover:border-rose-200 text-stone-700 hover:text-rose-600 text-xs font-bold inline-flex items-center justify-center gap-1.5 transition cursor-pointer"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span>{t.logoutBtn}</span>
+              </button>
             </div>
           )}
         </main>
@@ -2295,7 +2635,6 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Kategorijos pasirinkimas su spalvomis */}
               <div>
                 <label className="block text-[11px] font-bold text-stone-600 mb-1">
                   {t.mCategory}
@@ -2324,7 +2663,6 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Kalendoriaus data, laikas ir trukmė (kelios minutės arba kelios dienos) */}
               <div className="p-3 rounded-2xl bg-[#FAF8F5] border border-stone-200/80 space-y-2.5">
                 <div className="grid grid-cols-2 gap-2">
                   <div>
