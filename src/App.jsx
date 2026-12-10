@@ -686,11 +686,37 @@ async function triggerRealOAuthLogin(provider, config, lang) {
   // 1. Tikras OAuth per Supabase (jei sukonfigūruotas Supabase URL ir Anon Key)
   if (config.supabaseUrl && config.supabaseAnonKey) {
     const cleanUrl = config.supabaseUrl.replace(/\/+$/, '');
-    const authUrl = `${cleanUrl}/auth/v1/authorize?provider=${encodeURIComponent(
-      providerSlug
-    )}&redirect_to=${encodeURIComponent(redirectTo)}`;
+    const authUrl = new URL(`${cleanUrl}/auth/v1/authorize`);
+    authUrl.searchParams.set('provider', providerSlug);
+    authUrl.searchParams.set('redirect_to', redirectTo);
+
+    if (typeof window !== 'undefined' && window.crypto?.subtle && window.localStorage) {
+      const verifierBytes = new Uint8Array(32);
+      window.crypto.getRandomValues(verifierBytes);
+      const codeVerifier = Array.from(verifierBytes, (b) =>
+        b.toString(16).padStart(2, '0')
+      ).join('');
+      const digest = await window.crypto.subtle.digest(
+        'SHA-256',
+        new TextEncoder().encode(codeVerifier)
+      );
+      const challengeBytes = new Uint8Array(digest);
+      let binary = '';
+      for (let i = 0; i < challengeBytes.length; i += 1) {
+        binary += String.fromCharCode(challengeBytes[i]);
+      }
+      const codeChallenge = btoa(binary)
+        .replace(/\+/g, '-')
+        .replace(/\//g, '_')
+        .replace(/=+$/, '');
+
+      window.localStorage.setItem('kimo_pkce_code_verifier', codeVerifier);
+      authUrl.searchParams.set('code_challenge', codeChallenge);
+      authUrl.searchParams.set('code_challenge_method', 'S256');
+    }
+
     if (typeof window !== 'undefined') {
-      window.location.assign(authUrl);
+      window.location.assign(authUrl.toString());
     }
     return { redirected: true };
   }
@@ -1138,18 +1164,74 @@ function FacebookIcon() {
   );
 }
 
+class AppErrorBoundary extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = { hasError: false, errorMessage: '' };
+  }
+
+  static getDerivedStateFromError(error) {
+    return {
+      hasError: true,
+      errorMessage: error?.message || 'Unexpected render error'
+    };
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="min-h-screen w-full bg-[#EFECE6] flex items-center justify-center p-4 font-sans text-[#1C1917]">
+          <div className="max-w-md w-full bg-white rounded-3xl p-6 border border-rose-200 shadow-lg space-y-3">
+            <h2 className="text-base font-extrabold text-rose-700">Render Error</h2>
+            <p className="text-xs text-stone-600 break-words">{this.state.errorMessage}</p>
+            <button
+              type="button"
+              onClick={() => this.setState({ hasError: false, errorMessage: '' })}
+              className="px-4 py-2 rounded-2xl bg-[#1C1917] text-white text-xs font-bold cursor-pointer"
+            >
+              Try Again
+            </button>
+          </div>
+        </div>
+      );
+    }
+    return <div className="contents">{this.props.children}</div>;
+  }
+}
+
 export default function App() {
   const [lang, setLang] = useState(() => {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      const saved = window.localStorage.getItem('kimo_lang');
+      if (saved === 'lt' || saved === 'en') return saved;
+    }
     if (typeof navigator !== 'undefined' && navigator.language?.toLowerCase().startsWith('en')) {
       return 'en';
     }
     return 'lt';
   });
+
+  useEffect(() => {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      window.localStorage.setItem('kimo_lang', lang);
+    }
+  }, [lang]);
+
   const t = UI_TEXT[lang] || UI_TEXT.lt;
 
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [isAuthenticated, setIsAuthenticated] = useState(() => {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      return window.localStorage.getItem('kimo_is_authenticated') === 'true';
+    }
+    return false;
+  });
   const [authMode, setAuthMode] = useState('login');
-  const [authProvider, setAuthProvider] = useState('');
+  const [authProvider, setAuthProvider] = useState(() => {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      return window.localStorage.getItem('kimo_auth_provider') || '';
+    }
+    return '';
+  });
   const [authEmail, setAuthEmail] = useState('');
   const [authPassword, setAuthPassword] = useState('');
   const [authError, setAuthError] = useState('');
@@ -1191,7 +1273,6 @@ export default function App() {
   const [activities, setActivities] = useState(INITIAL_ACTIVITIES);
   const [joinedIds, setJoinedIds] = useState({});
   const [showOriginalIds, setShowOriginalIds] = useState({});
-
   const [threads, setThreads] = useState(INITIAL_THREADS);
   const [activeThreadId, setActiveThreadId] = useState(null);
   const [chatInput, setChatInput] = useState('');
@@ -1218,12 +1299,6 @@ export default function App() {
     setToast(msg);
   };
 
-  useEffect(() => {
-    if (!toast) return;
-    const timer = setTimeout(() => setToast(''), 3200);
-    return () => clearTimeout(timer);
-  }, [toast]);
-
   const handleSaveOAuthConfig = (e) => {
     e.preventDefault();
     const cleaned = {
@@ -1232,28 +1307,126 @@ export default function App() {
       googleClientId: oauthDraft.googleClientId.trim(),
       facebookAppId: oauthDraft.facebookAppId.trim()
     };
+    setOauthConfig(cleaned);
     if (typeof window !== 'undefined' && window.localStorage) {
       window.localStorage.setItem('kimo_oauth_config', JSON.stringify(cleaned));
     }
-    setOauthConfig(cleaned);
-    setOauthDraft(cleaned);
     setAuthError('');
     setShowAuthSettings(false);
-    notify(
-      lang === 'lt' ? 'OAuth nustatymai išsaugoti.' : 'OAuth settings saved.'
-    );
+    notify(lang === 'lt' ? 'OAuth nustatymai išsaugoti!' : 'OAuth settings saved!');
   };
 
-  // Jei grįžtama iš Supabase OAuth redirecto su #access_token arba #provider_token
+  // Jei grįžtama iš Supabase OAuth redirecto su #access_token arba ?code= (PKCE)
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    const hash = window.location.hash || '';
-    const params = new URLSearchParams(hash.replace(/^#/, ''));
-    const accessToken = params.get('access_token');
-    if (!accessToken) return;
+
+    const searchParams = new URLSearchParams(window.location.search || '');
+    const hashRaw = (window.location.hash || '').replace(/^#/, '');
+    const hashParams = new URLSearchParams(hashRaw);
+
+    const oauthErr =
+      searchParams.get('error_description') ||
+      searchParams.get('error') ||
+      hashParams.get('error_description') ||
+      hashParams.get('error');
+
+    if (oauthErr) {
+      setAuthError(decodeURIComponent(oauthErr.replace(/\+/g, ' ')));
+      window.history.replaceState(null, '', window.location.pathname);
+      return;
+    }
 
     const cleanUrl = oauthConfig.supabaseUrl.replace(/\/+$/, '');
     if (!cleanUrl || !oauthConfig.supabaseAnonKey) return;
+
+    const completeSupabaseUser = (user) => {
+      if (!user) return;
+      const providerRaw =
+        user.app_metadata?.provider ||
+        (Array.isArray(user.app_metadata?.providers) ? user.app_metadata.providers[0] : 'OAuth');
+      const providerLower = String(providerRaw).toLowerCase();
+      const label =
+        providerLower === 'facebook'
+          ? 'Facebook'
+          : providerLower === 'google'
+          ? 'Google'
+          : String(providerRaw);
+      const fullName =
+        user.user_metadata?.full_name ||
+        user.user_metadata?.name ||
+        user.email ||
+        'Kaimynas';
+      const avatarUrl =
+        user.user_metadata?.avatar_url || user.user_metadata?.picture || null;
+
+      setAuthProvider(label);
+      if (window.localStorage) {
+        window.localStorage.setItem('kimo_is_authenticated', 'true');
+        window.localStorage.setItem('kimo_auth_provider', label);
+      }
+      setProfile((prev) => ({
+        ...prev,
+        name: fullName,
+        avatarUrl: avatarUrl || prev.avatarUrl
+      }));
+      setProfileDraft((prev) => ({
+        ...prev,
+        name: fullName,
+        avatarUrl: avatarUrl || prev.avatarUrl
+      }));
+      setIsAuthenticated(true);
+      window.history.replaceState(null, '', window.location.pathname);
+    };
+
+    const code = searchParams.get('code');
+    if (code) {
+      const codeVerifier = window.localStorage?.getItem('kimo_pkce_code_verifier') || '';
+      setAuthLoadingProvider('OAuth');
+      fetch(`${cleanUrl}/auth/v1/token?grant_type=pkce`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          apikey: oauthConfig.supabaseAnonKey
+        },
+        body: JSON.stringify({
+          auth_code: code,
+          code_verifier: codeVerifier
+        })
+      })
+        .then((res) => (res.ok ? res.json() : Promise.reject(new Error('PKCE exchange failed'))))
+        .then((tokenData) => {
+          window.localStorage?.removeItem('kimo_pkce_code_verifier');
+          if (tokenData?.user) {
+            completeSupabaseUser(tokenData.user);
+            return null;
+          }
+          const token = tokenData?.access_token;
+          if (!token) throw new Error('Missing access token');
+          return fetch(`${cleanUrl}/auth/v1/user`, {
+            headers: {
+              Authorization: `Bearer ${token}`,
+              apikey: oauthConfig.supabaseAnonKey
+            }
+          }).then((r) => (r.ok ? r.json() : null));
+        })
+        .then((user) => {
+          if (user) completeSupabaseUser(user);
+        })
+        .catch(() => {
+          setAuthError(
+            lang === 'lt'
+              ? 'Nepavyko užbaigti Supabase OAuth prisijungimo.'
+              : 'Failed to complete Supabase OAuth sign-in.'
+          );
+        })
+        .finally(() => {
+          setAuthLoadingProvider('');
+        });
+      return;
+    }
+
+    const accessToken = hashParams.get('access_token');
+    if (!accessToken) return;
 
     fetch(`${cleanUrl}/auth/v1/user`, {
       headers: {
@@ -1263,42 +1436,16 @@ export default function App() {
     })
       .then((res) => (res.ok ? res.json() : null))
       .then((user) => {
-        if (!user) return;
-        const providerRaw =
-          user.app_metadata?.provider ||
-          (Array.isArray(user.app_metadata?.providers) ? user.app_metadata.providers[0] : 'OAuth');
-        const label =
-          String(providerRaw).toLowerCase() === 'facebook'
-            ? 'Facebook'
-            : String(providerRaw).toLowerCase() === 'google'
-            ? 'Google'
-            : String(providerRaw);
-        const fullName =
-          user.user_metadata?.full_name ||
-          user.user_metadata?.name ||
-          user.email ||
-          'Kaimynas';
-        const avatarUrl =
-          user.user_metadata?.avatar_url || user.user_metadata?.picture || null;
-
-        setAuthProvider(label);
-        setProfile((prev) => ({
-          ...prev,
-          name: fullName,
-          avatarUrl: avatarUrl || prev.avatarUrl
-        }));
-        setProfileDraft((prev) => ({
-          ...prev,
-          name: fullName,
-          avatarUrl: avatarUrl || prev.avatarUrl
-        }));
-        setIsAuthenticated(true);
-        window.history.replaceState(null, '', window.location.pathname + window.location.search);
+        if (user) completeSupabaseUser(user);
       })
       .catch(() => {
-        // Klaida apdorojama per prisijungimo formą
+        setAuthError(
+          lang === 'lt'
+            ? 'Nepavyko gauti naudotojo paskyros iš Supabase.'
+            : 'Failed to load user profile from Supabase.'
+        );
       });
-  }, [oauthConfig.supabaseUrl, oauthConfig.supabaseAnonKey]);
+  }, [oauthConfig.supabaseUrl, oauthConfig.supabaseAnonKey, lang]);
 
   const handleSocialAuth = async (provider) => {
     setAuthError('');
@@ -1310,6 +1457,10 @@ export default function App() {
       const resolvedName = result?.name || `${provider} User`;
       const resolvedAvatar = result?.avatarUrl || null;
       setAuthProvider(provider);
+      if (typeof window !== 'undefined' && window.localStorage) {
+        window.localStorage.setItem('kimo_is_authenticated', 'true');
+        window.localStorage.setItem('kimo_auth_provider', provider);
+      }
       setProfile((prev) => ({
         ...prev,
         name: resolvedName,
@@ -1393,6 +1544,10 @@ export default function App() {
   };
 
   const handleLogout = () => {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      window.localStorage.removeItem('kimo_is_authenticated');
+      window.localStorage.removeItem('kimo_auth_provider');
+    }
     setIsAuthenticated(false);
     setAuthMode('login');
     setAuthError('');
@@ -1796,251 +1951,22 @@ export default function App() {
 
   const showCategoryBar = activeTab === 'MAP' || activeTab === 'FEED';
 
-  if (!isAuthenticated) {
-    return (
-      <div className="min-h-screen w-full bg-[#EFECE6] flex justify-center items-center sm:p-4 font-sans text-[#1C1917]">
-        <div className="w-full max-w-md min-h-screen sm:min-h-0 sm:h-[850px] bg-[#FAF8F5] sm:rounded-[34px] sm:shadow-2xl sm:border sm:border-stone-200/90 flex flex-col justify-between p-6 overflow-y-auto">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <span className="w-2.5 h-2.5 rounded-full bg-[#D95D39]" />
-              <span className="text-lg font-extrabold tracking-tight text-[#1C1917]">
-                KIMO<span className="text-[#D95D39]">.</span>
-              </span>
-              <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-orange-50 text-[#D95D39] border border-orange-200/70">
-                Vilnius
-              </span>
-            </div>
-
-            <div
-              role="group"
-              aria-label="Language switcher"
-              className="flex items-center bg-stone-100 p-0.5 rounded-full border border-stone-200/80"
-            >
-              <button
-                type="button"
-                onClick={() => setLang('lt')}
-                className={`px-2.5 py-1 rounded-full text-[11px] font-bold transition cursor-pointer ${
-                  lang === 'lt' ? 'bg-[#1C1917] text-white' : 'text-stone-600'
-                }`}
-              >
-                LT
-              </button>
-              <button
-                type="button"
-                onClick={() => setLang('en')}
-                className={`px-2.5 py-1 rounded-full text-[11px] font-bold transition cursor-pointer ${
-                  lang === 'en' ? 'bg-[#1C1917] text-white' : 'text-stone-600'
-                }`}
-              >
-                EN
-              </button>
-            </div>
-          </div>
-
-          <div className="my-auto py-4 space-y-4">
-            <div className="text-center space-y-1">
-              <h1 className="text-2xl font-extrabold text-[#1C1917]">
-                {authMode === 'login' ? t.authLoginTab : t.authRegisterTab}
-              </h1>
-              <p className="text-xs text-stone-500">
-                {authMode === 'login' ? t.authSubtitle : t.authRegisterSubtitle}
-              </p>
-            </div>
-
-            <div className="grid grid-cols-2 bg-stone-100 p-1 rounded-2xl border border-stone-200/70">
-              <button
-                type="button"
-                onClick={() => setAuthMode('login')}
-                className={`py-2 rounded-xl text-xs font-bold transition cursor-pointer ${
-                  authMode === 'login' ? 'bg-white text-[#1C1917] shadow-2xs' : 'text-stone-500'
-                }`}
-              >
-                {t.authLoginTab}
-              </button>
-              <button
-                type="button"
-                onClick={() => setAuthMode('register')}
-                className={`py-2 rounded-xl text-xs font-bold transition cursor-pointer ${
-                  authMode === 'register' ? 'bg-white text-[#1C1917] shadow-2xs' : 'text-stone-500'
-                }`}
-              >
-                {t.authRegisterTab}
-              </button>
-            </div>
-
-            {/* Google ir Facebook prisijungimo / registracijos mygtukai */}
-            <div className="space-y-2.5">
-              <button
-                type="button"
-                disabled={Boolean(authLoadingProvider)}
-                onClick={() => handleSocialAuth('Google')}
-                className="w-full py-3 px-4 rounded-2xl bg-white hover:bg-stone-50 disabled:opacity-60 border border-stone-200 text-xs font-bold text-[#1C1917] flex items-center justify-center gap-2.5 shadow-2xs transition cursor-pointer"
-              >
-                <GoogleIcon />
-                <span>
-                  {authLoadingProvider === 'Google' ? t.authConnecting : t.googleAuthBtn}
-                </span>
-              </button>
-
-              <button
-                type="button"
-                disabled={Boolean(authLoadingProvider)}
-                onClick={() => handleSocialAuth('Facebook')}
-                className="w-full py-3 px-4 rounded-2xl bg-[#1877F2] hover:bg-[#1565D8] disabled:opacity-60 text-xs font-bold text-white flex items-center justify-center gap-2.5 shadow-2xs transition cursor-pointer"
-              >
-                <FacebookIcon />
-                <span>
-                  {authLoadingProvider === 'Facebook' ? t.authConnecting : t.facebookAuthBtn}
-                </span>
-              </button>
-            </div>
-
-            {authError && (
-              <div className="p-3 rounded-2xl bg-rose-50 border border-rose-200 text-xs text-rose-700 space-y-1">
-                <p className="font-bold">{t.authErrorTitle}</p>
-                <p className="text-[11px] leading-snug">{authError}</p>
-                <p className="text-[11px] text-rose-600/90 leading-snug">{t.authConfigHint}</p>
-              </div>
-            )}
-
-            <div className="flex justify-center">
-              <button
-                type="button"
-                onClick={() => setShowAuthSettings((prev) => !prev)}
-                className="text-[11px] font-bold text-[#D95D39] hover:underline cursor-pointer"
-              >
-                {t.authClientConfigTitle}
-              </button>
-            </div>
-
-            {showAuthSettings && (
-              <form
-                onSubmit={handleSaveOAuthConfig}
-                className="bg-white p-4 rounded-3xl border border-orange-200 space-y-2.5"
-              >
-                <p className="text-[11px] font-extrabold text-[#1C1917]">
-                  {t.authClientConfigTitle}
-                </p>
-                <input
-                  type="text"
-                  value={oauthDraft.supabaseUrl}
-                  onChange={(e) =>
-                    setOauthDraft((prev) => ({ ...prev, supabaseUrl: e.target.value }))
-                  }
-                  placeholder={t.authSupabaseUrlPh}
-                  className="w-full px-3 py-2 rounded-xl bg-stone-100 text-xs outline-none"
-                />
-                <input
-                  type="password"
-                  value={oauthDraft.supabaseAnonKey}
-                  onChange={(e) =>
-                    setOauthDraft((prev) => ({ ...prev, supabaseAnonKey: e.target.value }))
-                  }
-                  placeholder={t.authSupabaseKeyPh}
-                  className="w-full px-3 py-2 rounded-xl bg-stone-100 text-xs outline-none"
-                />
-                <input
-                  type="text"
-                  value={oauthDraft.googleClientId}
-                  onChange={(e) =>
-                    setOauthDraft((prev) => ({ ...prev, googleClientId: e.target.value }))
-                  }
-                  placeholder={t.authGoogleClientIdPh}
-                  className="w-full px-3 py-2 rounded-xl bg-stone-100 text-xs outline-none"
-                />
-                <input
-                  type="text"
-                  value={oauthDraft.facebookAppId}
-                  onChange={(e) =>
-                    setOauthDraft((prev) => ({ ...prev, facebookAppId: e.target.value }))
-                  }
-                  placeholder={t.authFacebookAppIdPh}
-                  className="w-full px-3 py-2 rounded-xl bg-stone-100 text-xs outline-none"
-                />
-                <button
-                  type="submit"
-                  className="w-full py-2.5 rounded-2xl bg-[#D95D39] hover:bg-[#c24d2b] text-white text-xs font-bold cursor-pointer"
-                >
-                  {t.authSaveConfigBtn}
-                </button>
-              </form>
-            )}
-
-            <div className="relative py-1 flex items-center justify-center">
-              <div className="border-t border-stone-200 w-full" />
-              <span className="bg-[#FAF8F5] px-3 text-[11px] font-semibold text-stone-400 uppercase">
-                {lang === 'lt' ? 'arba' : 'or'}
-              </span>
-              <div className="border-t border-stone-200 w-full" />
-            </div>
-
-            <form
-              onSubmit={handleEmailAuth}
-              className="bg-white p-4 rounded-3xl border border-stone-200/80 space-y-3"
-            >
-              <div>
-                <label className="block text-[11px] font-bold text-stone-600 mb-1">
-                  {t.emailLabel}
-                </label>
-                <input
-                  type="email"
-                  required
-                  value={authEmail}
-                  onChange={(e) => setAuthEmail(e.target.value)}
-                  placeholder="ieva@kaimynas.lt"
-                  className="w-full px-3.5 py-2.5 rounded-2xl bg-stone-100 text-xs text-[#1C1917] outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-bold text-stone-600 mb-1">
-                  {t.passwordLabel}
-                </label>
-                <input
-                  type="password"
-                  required
-                  value={authPassword}
-                  onChange={(e) => setAuthPassword(e.target.value)}
-                  placeholder="••••••••"
-                  className="w-full px-3.5 py-2.5 rounded-2xl bg-stone-100 text-xs text-[#1C1917] outline-none"
-                />
-              </div>
-
-              <button
-                type="submit"
-                className="w-full py-3 rounded-2xl bg-[#1C1917] hover:bg-stone-800 text-white text-xs font-bold transition cursor-pointer"
-              >
-                {authMode === 'login' ? t.emailLoginBtn : t.emailRegisterBtn}
-              </button>
-            </form>
-          </div>
-
-          <p className="text-[11px] text-center text-stone-400">{t.privacyNote}</p>
-        </div>
-      </div>
-    );
-  }
-
-  return (
-    <div className="min-h-screen w-full bg-[#EFECE6] flex justify-center items-center sm:p-4 font-sans text-[#1C1917]">
-      <div className="w-full max-w-md h-screen sm:h-[850px] bg-[#FAF8F5] sm:rounded-[34px] sm:shadow-2xl sm:border sm:border-stone-200/90 flex flex-col overflow-hidden relative">
-        {/* VIRŠUTINĖ ANTRAŠTĖ (KATEGORIJŲ JUOSTA TIK ŽEMĖLAPYJE IR SRAUTE) */}
-        <header className="bg-white/95 backdrop-blur-md border-b border-stone-200/80 z-30 shrink-0">
-          <div className="px-4 pt-3.5 pb-2.5 flex items-center justify-between gap-2">
-            <div className="min-w-0">
+  const renderContent = () => {
+    if (!isAuthenticated) {
+      return (
+        <div className="min-h-screen w-full bg-[#EFECE6] flex justify-center items-center sm:p-4 font-sans text-[#1C1917]">
+          <div className="w-full max-w-md min-h-screen sm:min-h-0 sm:h-[850px] bg-[#FAF8F5] sm:rounded-[34px] sm:shadow-2xl sm:border sm:border-stone-200/90 flex flex-col justify-between p-6 overflow-y-auto">
+            <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <span className="w-2.5 h-2.5 rounded-full bg-[#D95D39]" />
-                <h1 className="text-lg font-extrabold tracking-tight text-[#1C1917]">
+                <span className="text-lg font-extrabold tracking-tight text-[#1C1917]">
                   KIMO<span className="text-[#D95D39]">.</span>
-                </h1>
+                </span>
                 <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-orange-50 text-[#D95D39] border border-orange-200/70">
                   Vilnius
                 </span>
               </div>
-              <p className="text-[11px] text-stone-500 truncate mt-0.5">{t.brandSub}</p>
-            </div>
 
-            <div className="flex items-center gap-1.5 shrink-0">
               <div
                 role="group"
                 aria-label="Language switcher"
@@ -2049,10 +1975,8 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setLang('lt')}
-                  className={`px-2 py-1 rounded-full text-[11px] font-bold transition cursor-pointer ${
-                    lang === 'lt'
-                      ? 'bg-[#1C1917] text-white shadow-2xs'
-                      : 'text-stone-600 hover:text-stone-900'
+                  className={`px-2.5 py-1 rounded-full text-[11px] font-bold transition cursor-pointer ${
+                    lang === 'lt' ? 'bg-[#1C1917] text-white' : 'text-stone-600'
                   }`}
                 >
                   LT
@@ -2060,105 +1984,338 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setLang('en')}
-                  className={`px-2 py-1 rounded-full text-[11px] font-bold transition cursor-pointer ${
-                    lang === 'en'
-                      ? 'bg-[#1C1917] text-white shadow-2xs'
-                      : 'text-stone-600 hover:text-stone-900'
+                  className={`px-2.5 py-1 rounded-full text-[11px] font-bold transition cursor-pointer ${
+                    lang === 'en' ? 'bg-[#1C1917] text-white' : 'text-stone-600'
                   }`}
                 >
                   EN
                 </button>
               </div>
+            </div>
 
-              {(activeTab === 'MAP' || activeTab === 'FEED') && (
+            <div className="my-auto py-4 space-y-4">
+              <div className="text-center space-y-1">
+                <h1 className="text-2xl font-extrabold text-[#1C1917]">
+                  {authMode === 'login' ? t.authLoginTab : t.authRegisterTab}
+                </h1>
+                <p className="text-xs text-stone-500">
+                  {authMode === 'login' ? t.authSubtitle : t.authRegisterSubtitle}
+                </p>
+              </div>
+
+              <div className="grid grid-cols-2 bg-stone-100 p-1 rounded-2xl border border-stone-200/70">
                 <button
                   type="button"
-                  onClick={() => setShowRadiusDrawer((prev) => !prev)}
-                  className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-bold border transition cursor-pointer ${
-                    showRadiusDrawer
-                      ? 'bg-orange-50 border-[#D95D39] text-[#D95D39]'
-                      : 'bg-white border-stone-200 text-stone-700 hover:bg-stone-50'
+                  onClick={() => setAuthMode('login')}
+                  className={`py-2 rounded-xl text-xs font-bold transition cursor-pointer ${
+                    authMode === 'login' ? 'bg-white text-[#1C1917] shadow-2xs' : 'text-stone-500'
                   }`}
                 >
-                  <SlidersHorizontal className="w-3.5 h-3.5" />
-                  <span>{formatDistance(radiusMeters)}</span>
+                  {t.authLoginTab}
                 </button>
+                <button
+                  type="button"
+                  onClick={() => setAuthMode('register')}
+                  className={`py-2 rounded-xl text-xs font-bold transition cursor-pointer ${
+                    authMode === 'register'
+                      ? 'bg-white text-[#1C1917] shadow-2xs'
+                      : 'text-stone-500'
+                  }`}
+                >
+                  {t.authRegisterTab}
+                </button>
+              </div>
+
+              {/* Google ir Facebook prisijungimo / registracijos mygtukai */}
+              <div className="space-y-2.5">
+                <button
+                  type="button"
+                  disabled={Boolean(authLoadingProvider)}
+                  onClick={() => handleSocialAuth('Google')}
+                  className="w-full py-3 px-4 rounded-2xl bg-white hover:bg-stone-50 disabled:opacity-60 border border-stone-200 text-xs font-bold text-[#1C1917] flex items-center justify-center gap-2.5 shadow-2xs transition cursor-pointer"
+                >
+                  <GoogleIcon />
+                  <span>
+                    {authLoadingProvider === 'Google' ? t.authConnecting : t.googleAuthBtn}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={Boolean(authLoadingProvider)}
+                  onClick={() => handleSocialAuth('Facebook')}
+                  className="w-full py-3 px-4 rounded-2xl bg-[#1877F2] hover:bg-[#1565D8] disabled:opacity-60 text-xs font-bold text-white flex items-center justify-center gap-2.5 shadow-2xs transition cursor-pointer"
+                >
+                  <FacebookIcon />
+                  <span>
+                    {authLoadingProvider === 'Facebook' ? t.authConnecting : t.facebookAuthBtn}
+                  </span>
+                </button>
+              </div>
+
+              {authError && (
+                <div className="p-3 rounded-2xl bg-rose-50 border border-rose-200 text-xs text-rose-700 space-y-1">
+                  <p className="font-bold">{t.authErrorTitle}</p>
+                  <p className="text-[11px] leading-snug">{authError}</p>
+                  <p className="text-[11px] text-rose-600/90 leading-snug">{t.authConfigHint}</p>
+                </div>
               )}
 
-              <button
-                type="button"
-                onClick={openCreateModal}
-                className="px-3 py-1.5 rounded-full bg-[#D95D39] hover:bg-[#c24d2b] active:scale-[0.98] text-white text-xs font-bold shadow-xs transition cursor-pointer"
-              >
-                {t.addPost}
-              </button>
-            </div>
-          </div>
-
-          {showRadiusDrawer && (activeTab === 'MAP' || activeTab === 'FEED') && (
-            <div className="px-4 py-3 bg-[#FAF8F5] border-t border-stone-200/70 space-y-2">
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-bold text-stone-700">{t.radiusLabel}</span>
-                <span className="font-extrabold text-[#D95D39]">
-                  {formatDistance(radiusMeters)}
-                </span>
+              <div className="flex justify-center">
+                <button
+                  type="button"
+                  onClick={() => setShowAuthSettings((prev) => !prev)}
+                  className="text-[11px] font-bold text-[#D95D39] hover:underline cursor-pointer"
+                >
+                  {t.authClientConfigTitle}
+                </button>
               </div>
-              <input
-                type="range"
-                min={300}
-                max={5000}
-                step={100}
-                value={radiusMeters}
-                onChange={(e) => setRadiusMeters(Number(e.target.value))}
-                className="w-full accent-[#D95D39] cursor-pointer"
-              />
-              <div className="flex items-start gap-1.5 text-[11px] text-stone-500">
-                <ShieldCheck className="w-3.5 h-3.5 text-[#2D6A4F] shrink-0 mt-0.5" />
-                <span>{t.privacyNote}</span>
-              </div>
-            </div>
-          )}
 
-          {/* Kategorijų juosta rodoma tik Žemėlapio ir Srauto skirtukuose */}
-          {showCategoryBar && (
-            <div className="px-3 py-2 border-t border-stone-100 bg-white flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-              {CATEGORIES.map((cat) => {
-                const isActive = selectedCategory === cat.id;
-                return (
+              {showAuthSettings && (
+                <form
+                  onSubmit={handleSaveOAuthConfig}
+                  className="bg-white p-4 rounded-3xl border border-orange-200 space-y-2.5"
+                >
+                  <p className="text-[11px] font-extrabold text-[#1C1917]">
+                    {t.authClientConfigTitle}
+                  </p>
+                  <input
+                    type="text"
+                    value={oauthDraft.supabaseUrl}
+                    onChange={(e) =>
+                      setOauthDraft((prev) => ({ ...prev, supabaseUrl: e.target.value }))
+                    }
+                    placeholder={t.authSupabaseUrlPh}
+                    className="w-full px-3 py-2 rounded-xl bg-stone-100 text-xs outline-none"
+                  />
+                  <input
+                    type="password"
+                    value={oauthDraft.supabaseAnonKey}
+                    onChange={(e) =>
+                      setOauthDraft((prev) => ({ ...prev, supabaseAnonKey: e.target.value }))
+                    }
+                    placeholder={t.authSupabaseKeyPh}
+                    className="w-full px-3 py-2 rounded-xl bg-stone-100 text-xs outline-none"
+                  />
+                  <input
+                    type="text"
+                    value={oauthDraft.googleClientId}
+                    onChange={(e) =>
+                      setOauthDraft((prev) => ({ ...prev, googleClientId: e.target.value }))
+                    }
+                    placeholder={t.authGoogleClientIdPh}
+                    className="w-full px-3 py-2 rounded-xl bg-stone-100 text-xs outline-none"
+                  />
+                  <input
+                    type="text"
+                    value={oauthDraft.facebookAppId}
+                    onChange={(e) =>
+                      setOauthDraft((prev) => ({ ...prev, facebookAppId: e.target.value }))
+                    }
+                    placeholder={t.authFacebookAppIdPh}
+                    className="w-full px-3 py-2 rounded-xl bg-stone-100 text-xs outline-none"
+                  />
                   <button
-                    key={cat.id}
+                    type="submit"
+                    className="w-full py-2.5 rounded-2xl bg-[#D95D39] hover:bg-[#c24d2b] text-white text-xs font-bold cursor-pointer"
+                  >
+                    {t.authSaveConfigBtn}
+                  </button>
+                </form>
+              )}
+
+              <div className="relative py-1 flex items-center justify-center">
+                <div className="border-t border-stone-200 w-full" />
+                <span className="bg-[#FAF8F5] px-3 text-[11px] font-semibold text-stone-400 uppercase">
+                  {lang === 'lt' ? 'arba' : 'or'}
+                </span>
+                <div className="border-t border-stone-200 w-full" />
+              </div>
+
+              <form
+                onSubmit={handleEmailAuth}
+                className="bg-white p-4 rounded-3xl border border-stone-200/80 space-y-3"
+              >
+                <div>
+                  <label className="block text-[11px] font-bold text-stone-600 mb-1">
+                    {t.emailLabel}
+                  </label>
+                  <input
+                    type="email"
+                    required
+                    value={authEmail}
+                    onChange={(e) => setAuthEmail(e.target.value)}
+                    placeholder="ieva@kaimynas.lt"
+                    className="w-full px-3.5 py-2.5 rounded-2xl bg-stone-100 text-xs text-[#1C1917] outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-stone-600 mb-1">
+                    {t.passwordLabel}
+                  </label>
+                  <input
+                    type="password"
+                    required
+                    value={authPassword}
+                    onChange={(e) => setAuthPassword(e.target.value)}
+                    placeholder="••••••••"
+                    className="w-full px-3.5 py-2.5 rounded-2xl bg-stone-100 text-xs text-[#1C1917] outline-none"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  className="w-full py-3 rounded-2xl bg-[#1C1917] hover:bg-stone-800 text-white text-xs font-bold transition cursor-pointer"
+                >
+                  {authMode === 'login' ? t.emailLoginBtn : t.emailRegisterBtn}
+                </button>
+              </form>
+            </div>
+
+            <p className="text-[11px] text-center text-stone-400">{t.privacyNote}</p>
+          </div>
+        </div>
+      );
+    }
+
+    return (
+      <div className="min-h-screen w-full bg-[#EFECE6] flex justify-center items-center sm:p-4 font-sans text-[#1C1917]">
+        <div className="w-full max-w-md h-screen sm:h-[850px] bg-[#FAF8F5] sm:rounded-[34px] sm:shadow-2xl sm:border sm:border-stone-200/90 flex flex-col overflow-hidden relative">
+          <header className="bg-white border-b border-stone-200/80 z-20 shrink-0">
+            <div className="px-4 py-3 flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <span className="w-2.5 h-2.5 rounded-full bg-[#D95D39]" />
+                  <h1 className="text-lg font-extrabold tracking-tight text-[#1C1917]">
+                    KIMO<span className="text-[#D95D39]">.</span>
+                  </h1>
+                  <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-orange-50 text-[#D95D39] border border-orange-200/70">
+                    Vilnius
+                  </span>
+                </div>
+                <p className="text-[11px] text-stone-500 truncate mt-0.5">{t.brandSub}</p>
+              </div>
+
+              <div className="flex items-center gap-1.5 shrink-0">
+                <div
+                  role="group"
+                  aria-label="Language switcher"
+                  className="flex items-center bg-stone-100 p-0.5 rounded-full border border-stone-200/80"
+                >
+                  <button
                     type="button"
-                    onClick={() => setSelectedCategory(cat.id)}
-                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap border transition cursor-pointer ${
-                      isActive ? cat.pillActive : cat.pillIdle
+                    onClick={() => setLang('lt')}
+                    className={`px-2 py-1 rounded-full text-[11px] font-bold transition cursor-pointer ${
+                      lang === 'lt'
+                        ? 'bg-[#1C1917] text-white shadow-2xs'
+                        : 'text-stone-600 hover:text-stone-900'
                     }`}
                   >
-                    <span
-                      className={`w-2 h-2 rounded-full ${
-                        isActive ? 'bg-white' : cat.dot
-                      }`}
-                    />
-                    <span>{cat[lang]}</span>
+                    LT
                   </button>
-                );
-              })}
+                  <button
+                    type="button"
+                    onClick={() => setLang('en')}
+                    className={`px-2 py-1 rounded-full text-[11px] font-bold transition cursor-pointer ${
+                      lang === 'en'
+                        ? 'bg-[#1C1917] text-white shadow-2xs'
+                        : 'text-stone-600 hover:text-stone-900'
+                    }`}
+                  >
+                    EN
+                  </button>
+                </div>
+
+                {(activeTab === 'MAP' || activeTab === 'FEED') && (
+                  <button
+                    type="button"
+                    onClick={() => setShowRadiusDrawer((prev) => !prev)}
+                    className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-bold border transition cursor-pointer ${
+                      showRadiusDrawer
+                        ? 'bg-orange-50 border-[#D95D39] text-[#D95D39]'
+                        : 'bg-white border-stone-200 text-stone-700 hover:bg-stone-50'
+                    }`}
+                  >
+                    <SlidersHorizontal className="w-3.5 h-3.5" />
+                    <span>{formatDistance(radiusMeters)}</span>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={openCreateModal}
+                  className="px-3 py-1.5 rounded-full bg-[#D95D39] hover:bg-[#c24d2b] active:scale-[0.98] text-white text-xs font-bold shadow-xs transition cursor-pointer"
+                >
+                  {t.addPost}
+                </button>
+              </div>
+            </div>
+
+            {showRadiusDrawer && (activeTab === 'MAP' || activeTab === 'FEED') && (
+              <div className="px-4 py-3 bg-[#FAF8F5] border-t border-stone-200/70 space-y-2">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-bold text-stone-700">{t.radiusLabel}</span>
+                  <span className="font-extrabold text-[#D95D39]">
+                    {formatDistance(radiusMeters)}
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={300}
+                  max={5000}
+                  step={100}
+                  value={radiusMeters}
+                  onChange={(e) => setRadiusMeters(Number(e.target.value))}
+                  className="w-full accent-[#D95D39] cursor-pointer"
+                />
+                <div className="flex items-start gap-1.5 text-[11px] text-stone-500">
+                  <ShieldCheck className="w-3.5 h-3.5 text-[#2D6A4F] shrink-0 mt-0.5" />
+                  <span>{t.privacyNote}</span>
+                </div>
+              </div>
+            )}
+
+            {/* Kategorijų juosta rodoma tik Žemėlapio ir Srauto skirtukuose */}
+            {showCategoryBar && (
+              <div className="px-3 py-2 border-t border-stone-100 bg-white flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                {CATEGORIES.map((cat) => {
+                  const isActive = selectedCategory === cat.id;
+                  return (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      onClick={() => setSelectedCategory(cat.id)}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap border transition cursor-pointer ${
+                        isActive ? cat.pillActive : cat.pillIdle
+                      }`}
+                    >
+                      <span
+                        className={`w-2 h-2 rounded-full ${
+                          isActive ? 'bg-white' : cat.dot
+                        }`}
+                      />
+                      <span>{cat[lang]}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </header>
+
+          {/* PRANEŠIMŲ JUOSTA (TOAST) */}
+          {toast && (
+            <div className="mx-3 mt-2 px-3.5 py-2 rounded-2xl bg-[#1C1917] text-amber-50 text-xs font-semibold flex items-center justify-between gap-2 shadow-md z-30 shrink-0">
+              <span>{toast}</span>
+              <button
+                type="button"
+                onClick={() => setToast('')}
+                className="text-stone-400 hover:text-white cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
             </div>
           )}
-        </header>
-
-        {/* PRANEŠIMŲ JUOSTA (TOAST) */}
-        {toast && (
-          <div className="absolute top-32 left-4 right-4 z-40 bg-[#1C1917] text-amber-50 text-xs font-semibold px-4 py-2.5 rounded-2xl shadow-lg flex items-center justify-between gap-2">
-            <span>{toast}</span>
-            <button
-              type="button"
-              onClick={() => setToast('')}
-              className="text-stone-400 hover:text-white cursor-pointer"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        )}
 
         {/* PAGRINDINĖ TURINIO ERDVĖ */}
         <main className="flex-1 relative overflow-hidden flex flex-col">
@@ -3251,7 +3408,10 @@ export default function App() {
             </form>
           </div>
         )}
+        </div>
       </div>
-    </div>
-  );
+    );
+  };
+
+  return <AppErrorBoundary>{renderContent()}</AppErrorBoundary>;
 }
