@@ -213,6 +213,16 @@ const UI_TEXT = {
     emailRegisterBtn: 'Registruotis su el. paštu',
     logoutBtn: 'Atsijungti',
     signedInVia: 'Prisijungta per',
+    authErrorTitle: 'Prisijungimo klaida',
+    authConfigHint:
+      'Kad veiktų tikras Google / Facebook prisijungimas, sukonfigūruokite Supabase (URL + Anon Key) ir įjunkite Google / Facebook tiekėjus arba nurodykite Google / Facebook Client ID.',
+    authClientConfigTitle: 'OAuth tiekėjų nustatymai (Supabase / Google / Facebook)',
+    authSupabaseUrlPh: 'Supabase URL (https://xxxx.supabase.co)',
+    authSupabaseKeyPh: 'Supabase Anon Key',
+    authGoogleClientIdPh: 'Google OAuth Client ID (pasirinktinai)',
+    authFacebookAppIdPh: 'Facebook App ID (pasirinktinai)',
+    authSaveConfigBtn: 'Išsaugoti OAuth nustatymus',
+    authConnecting: 'Jungiamasi prie tiekėjo...',
     mapsKeyMissingTitle: 'Nerastas Google Maps API raktas',
     mapsKeyMissingDesc: 'Pridėkite VITE_GOOGLE_MAPS_API_KEY į .env failą arba įklijuokite raktą žemiau, kad užsikrautų Google žemėlapis.',
     mapsKeyPlaceholder: 'Įklijuokite Google Maps API raktą (AIza...)',
@@ -303,6 +313,16 @@ const UI_TEXT = {
     emailRegisterBtn: 'Sign Up with Email',
     logoutBtn: 'Sign Out',
     signedInVia: 'Signed in via',
+    authErrorTitle: 'Sign-in error',
+    authConfigHint:
+      'For real Google / Facebook login, configure Supabase (URL + Anon Key) and enable Google / Facebook providers, or set a Google / Facebook Client/App ID.',
+    authClientConfigTitle: 'OAuth Provider Settings (Supabase / Google / Facebook)',
+    authSupabaseUrlPh: 'Supabase URL (https://xxxx.supabase.co)',
+    authSupabaseKeyPh: 'Supabase Anon Key',
+    authGoogleClientIdPh: 'Google OAuth Client ID (optional)',
+    authFacebookAppIdPh: 'Facebook App ID (optional)',
+    authSaveConfigBtn: 'Save OAuth Settings',
+    authConnecting: 'Connecting to provider...',
     mapsKeyMissingTitle: 'Google Maps API key not detected',
     mapsKeyMissingDesc: 'Add VITE_GOOGLE_MAPS_API_KEY in your .env file or paste your key below to load Google Maps.',
     mapsKeyPlaceholder: 'Paste Google Maps API key (AIza...)',
@@ -578,6 +598,208 @@ function resolveGoogleMapsApiKey() {
     }
   }
   return '';
+}
+
+function resolveOAuthConfig() {
+  const defaults = {
+    supabaseUrl: '',
+    supabaseAnonKey: '',
+    googleClientId: '',
+    facebookAppId: ''
+  };
+  if (typeof window === 'undefined') return defaults;
+
+  const fromWin = window.__KIMO_AUTH_CONFIG__ || {};
+  let fromStorage = {};
+  if (window.localStorage) {
+    try {
+      const raw = window.localStorage.getItem('kimo_oauth_config');
+      if (raw) fromStorage = JSON.parse(raw);
+    } catch {
+      fromStorage = {};
+    }
+  }
+
+  return {
+    supabaseUrl: String(
+      fromWin.supabaseUrl || window.__VITE_SUPABASE_URL__ || fromStorage.supabaseUrl || ''
+    ).trim(),
+    supabaseAnonKey: String(
+      fromWin.supabaseAnonKey ||
+        window.__VITE_SUPABASE_ANON_KEY__ ||
+        fromStorage.supabaseAnonKey ||
+        ''
+    ).trim(),
+    googleClientId: String(
+      fromWin.googleClientId ||
+        window.__VITE_GOOGLE_CLIENT_ID__ ||
+        fromStorage.googleClientId ||
+        ''
+    ).trim(),
+    facebookAppId: String(
+      fromWin.facebookAppId ||
+        window.__VITE_FACEBOOK_APP_ID__ ||
+        fromStorage.facebookAppId ||
+        ''
+    ).trim()
+  };
+}
+
+function loadExternalScript(src, attrName) {
+  return new Promise((resolve, reject) => {
+    if (typeof document === 'undefined') {
+      reject(new Error('Document unavailable'));
+      return;
+    }
+    const existing = document.querySelector(`script[${attrName}="true"]`);
+    if (existing) {
+      if (existing.dataset.loaded === 'true') {
+        resolve();
+        return;
+      }
+      existing.addEventListener('load', () => resolve(), { once: true });
+      existing.addEventListener('error', () => reject(new Error(`Failed to load ${src}`)), {
+        once: true
+      });
+      return;
+    }
+
+    const script = document.createElement('script');
+    script.src = src;
+    script.async = true;
+    script.defer = true;
+    script.setAttribute(attrName, 'true');
+    script.onload = () => {
+      script.dataset.loaded = 'true';
+      resolve();
+    };
+    script.onerror = () => reject(new Error(`Failed to load ${src}`));
+    document.head.appendChild(script);
+  });
+}
+
+async function triggerRealOAuthLogin(provider, config, lang) {
+  const providerSlug = provider.toLowerCase(); // 'google' | 'facebook'
+  const redirectTo =
+    typeof window !== 'undefined' ? `${window.location.origin}${window.location.pathname}` : '';
+
+  // 1. Tikras OAuth per Supabase (jei sukonfigūruotas Supabase URL ir Anon Key)
+  if (config.supabaseUrl && config.supabaseAnonKey) {
+    const cleanUrl = config.supabaseUrl.replace(/\/+$/, '');
+    const authUrl = `${cleanUrl}/auth/v1/authorize?provider=${encodeURIComponent(
+      providerSlug
+    )}&redirect_to=${encodeURIComponent(redirectTo)}`;
+    if (typeof window !== 'undefined') {
+      window.location.assign(authUrl);
+    }
+    return { redirected: true };
+  }
+
+  // 2. Tikras Google OAuth 2.0 Token / Code srautas per Google Identity Services
+  if (providerSlug === 'google') {
+    if (!config.googleClientId) {
+      throw new Error(
+        lang === 'lt'
+          ? 'Trūksta Google OAuth Client ID arba Supabase nustatymų.'
+          : 'Missing Google OAuth Client ID or Supabase configuration.'
+      );
+    }
+    await loadExternalScript('https://accounts.google.com/gsi/client', 'data-kimo-gis');
+    const googleAccounts = window.google?.accounts?.oauth2;
+    if (!googleAccounts?.initTokenClient) {
+      throw new Error('Google OAuth client unavailable');
+    }
+
+    const tokenResponse = await new Promise((resolve, reject) => {
+      const client = googleAccounts.initTokenClient({
+        client_id: config.googleClientId,
+        scope: 'openid profile email',
+        callback: (resp) => {
+          if (resp?.error) {
+            reject(new Error(resp.error_description || resp.error));
+          } else if (resp?.access_token) {
+            resolve(resp);
+          } else {
+            reject(new Error('Google login cancelled'));
+          }
+        }
+      });
+      client.requestAccessToken({ prompt: 'consent' });
+    });
+
+    const userInfoRes = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+      headers: { Authorization: `Bearer ${tokenResponse.access_token}` }
+    });
+    if (!userInfoRes.ok) {
+      throw new Error('Failed to fetch Google user profile');
+    }
+    const info = await userInfoRes.json();
+    return {
+      redirected: false,
+      name: info.name || info.given_name || 'Google User',
+      email: info.email || '',
+      avatarUrl: info.picture || null
+    };
+  }
+
+  // 3. Tikras Facebook Login per Facebook SDK
+  if (providerSlug === 'facebook') {
+    if (!config.facebookAppId) {
+      throw new Error(
+        lang === 'lt'
+          ? 'Trūksta Facebook App ID arba Supabase nustatymų.'
+          : 'Missing Facebook App ID or Supabase configuration.'
+      );
+    }
+    await loadExternalScript('https://connect.facebook.net/en_US/sdk.js', 'data-kimo-fb-sdk');
+    const FB = window.FB;
+    if (!FB) {
+      throw new Error('Facebook SDK unavailable');
+    }
+
+    FB.init({
+      appId: config.facebookAppId,
+      cookie: true,
+      xfbml: false,
+      version: 'v21.0'
+    });
+
+    const authResponse = await new Promise((resolve, reject) => {
+      FB.login(
+        (response) => {
+          if (response?.authResponse?.accessToken) {
+            resolve(response.authResponse);
+          } else {
+            reject(new Error('Facebook login cancelled or unauthorized'));
+          }
+        },
+        { scope: 'public_profile,email' }
+      );
+    });
+
+    const fbProfile = await new Promise((resolve, reject) => {
+      FB.api(
+        '/me',
+        { fields: 'name,email,picture.type(large)', access_token: authResponse.accessToken },
+        (me) => {
+          if (!me || me.error) {
+            reject(new Error(me?.error?.message || 'Failed to fetch Facebook profile'));
+          } else {
+            resolve(me);
+          }
+        }
+      );
+    });
+
+    return {
+      redirected: false,
+      name: fbProfile.name || 'Facebook User',
+      email: fbProfile.email || '',
+      avatarUrl: fbProfile.picture?.data?.url || null
+    };
+  }
+
+  throw new Error('Unsupported OAuth provider');
 }
 
 function loadGoogleMapsScript(apiKey) {
@@ -923,14 +1145,18 @@ export default function App() {
     }
     return 'lt';
   });
+  const t = UI_TEXT[lang] || UI_TEXT.lt;
 
-  const t = UI_TEXT[lang];
-
-  const [isAuthenticated, setIsAuthenticated] = useState(true);
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [authMode, setAuthMode] = useState('login');
-  const [authProvider, setAuthProvider] = useState('Google');
+  const [authProvider, setAuthProvider] = useState('');
   const [authEmail, setAuthEmail] = useState('');
   const [authPassword, setAuthPassword] = useState('');
+  const [authError, setAuthError] = useState('');
+  const [authLoadingProvider, setAuthLoadingProvider] = useState('');
+  const [showAuthSettings, setShowAuthSettings] = useState(false);
+  const [oauthConfig, setOauthConfig] = useState(() => resolveOAuthConfig());
+  const [oauthDraft, setOauthDraft] = useState(() => resolveOAuthConfig());
 
   const [mapsApiKey, setMapsApiKey] = useState(() => resolveGoogleMapsApiKey());
 
@@ -938,27 +1164,33 @@ export default function App() {
   const [selectedCategory, setSelectedCategory] = useState('all');
   const [radiusMeters, setRadiusMeters] = useState(2500);
   const [showRadiusDrawer, setShowRadiusDrawer] = useState(false);
-  const [showOriginalIds, setShowOriginalIds] = useState({});
 
-  const [profile, setProfile] = useState({
-    name: 'Ieva M.',
-    avatarUrl: null,
-    districtId: 'naujamiestis',
-    privacyStrict: true,
-    interests: ['social', 'active', 'creative'],
-    bioLt: 'Mėgstu rytinę kavą Naujamiestyje, pasivaikščiojimus po parkus ir stalo žaidimus su kaimynais.',
-    bioEn: 'Enjoying morning coffee in Naujamiestis, park walks, and neighborhood board game nights.',
-    lat: 54.6775,
-    lng: 25.2715
+  const [profile, setProfile] = useState(() => {
+    const defaultDistrict = VILNIUS_DISTRICTS[0];
+    return {
+      name: 'Ieva N.',
+      districtId: defaultDistrict.id,
+      lat: defaultDistrict.lat,
+      lng: defaultDistrict.lng,
+      avatarUrl: null,
+      interests: ['social', 'active', 'creative'],
+      bioLt: 'Mėgstu ramius pasivaikščiojimus, kavą su kaimynais ir kūrybines veiklas Vilniuje.',
+      bioEn: 'Enjoy neighborhood coffee chats, walks around Vilnius, and creative meetups.',
+      privacyStrict: true
+    };
   });
   const [profileDraft, setProfileDraft] = useState(profile);
-  const photoInputRef = useRef(null);
+
+  const [mapCenter, setMapCenter] = useState({
+    lat: profile.lat,
+    lng: profile.lng
+  });
+  const [selectedActivityId, setSelectedActivityId] = useState(null);
+  const [showMeCard, setShowMeCard] = useState(false);
 
   const [activities, setActivities] = useState(INITIAL_ACTIVITIES);
   const [joinedIds, setJoinedIds] = useState({});
-  const [selectedActivityId, setSelectedActivityId] = useState('act-1');
-  const [showMeCard, setShowMeCard] = useState(false);
-  const [mapCenter, setMapCenter] = useState({ lat: 54.6775, lng: 25.2715 });
+  const [showOriginalIds, setShowOriginalIds] = useState({});
 
   const [threads, setThreads] = useState(INITIAL_THREADS);
   const [activeThreadId, setActiveThreadId] = useState(null);
@@ -976,60 +1208,179 @@ export default function App() {
   const [newEndDate, setNewEndDate] = useState(TOMORROW_ISO);
   const [newMaxSpots, setNewMaxSpots] = useState(6);
   const [newDesc, setNewDesc] = useState('');
-  const [isGeocoding, setIsGeocoding] = useState(false);
   const [formError, setFormError] = useState('');
+  const [isGeocoding, setIsGeocoding] = useState(false);
 
   const [toast, setToast] = useState('');
+  const photoInputRef = useRef(null);
 
   const notify = (msg) => {
     setToast(msg);
-    setTimeout(() => {
-      setToast((prev) => (prev === msg ? '' : prev));
-    }, 3200);
   };
 
-  const handleSaveMapsKey = (keyVal) => {
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(''), 3200);
+    return () => clearTimeout(timer);
+  }, [toast]);
+
+  const handleSaveOAuthConfig = (e) => {
+    e.preventDefault();
+    const cleaned = {
+      supabaseUrl: oauthDraft.supabaseUrl.trim(),
+      supabaseAnonKey: oauthDraft.supabaseAnonKey.trim(),
+      googleClientId: oauthDraft.googleClientId.trim(),
+      facebookAppId: oauthDraft.facebookAppId.trim()
+    };
     if (typeof window !== 'undefined' && window.localStorage) {
-      if (keyVal) {
-        window.localStorage.setItem('kimo_google_maps_api_key', keyVal);
-      } else {
-        window.localStorage.removeItem('kimo_google_maps_api_key');
-      }
+      window.localStorage.setItem('kimo_oauth_config', JSON.stringify(cleaned));
     }
-    setMapsApiKey(keyVal);
-  };
-
-  const handleSocialAuth = (provider) => {
-    const providerName =
-      provider === 'Google'
-        ? authMode === 'register'
-          ? 'Ieva K. (Google)'
-          : 'Ieva M. (Google)'
-        : authMode === 'register'
-        ? 'Ieva K. (Facebook)'
-        : 'Ieva M. (Facebook)';
-
-    setAuthProvider(provider);
-    setProfile((prev) => ({ ...prev, name: providerName }));
-    setProfileDraft((prev) => ({ ...prev, name: providerName }));
-    setIsAuthenticated(true);
+    setOauthConfig(cleaned);
+    setOauthDraft(cleaned);
+    setAuthError('');
+    setShowAuthSettings(false);
     notify(
-      lang === 'lt'
-        ? `${authMode === 'register' ? 'Paskyra sukurta' : 'Prisijungta'} per ${provider}!`
-        : `${authMode === 'register' ? 'Signed up' : 'Signed in'} with ${provider}!`
+      lang === 'lt' ? 'OAuth nustatymai išsaugoti.' : 'OAuth settings saved.'
     );
   };
 
-  const handleEmailAuth = (e) => {
-    e.preventDefault();
-    const cleanedEmail = authEmail.trim();
-    const derivedName = cleanedEmail
-      ? cleanedEmail.split('@')[0].replace(/[._-]+/g, ' ')
-      : lang === 'lt'
-      ? 'Ieva M.'
-      : 'Ieva M.';
-    const formattedName = derivedName.charAt(0).toUpperCase() + derivedName.slice(1);
+  // Jei grįžtama iš Supabase OAuth redirecto su #access_token arba #provider_token
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const hash = window.location.hash || '';
+    const params = new URLSearchParams(hash.replace(/^#/, ''));
+    const accessToken = params.get('access_token');
+    if (!accessToken) return;
 
+    const cleanUrl = oauthConfig.supabaseUrl.replace(/\/+$/, '');
+    if (!cleanUrl || !oauthConfig.supabaseAnonKey) return;
+
+    fetch(`${cleanUrl}/auth/v1/user`, {
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        apikey: oauthConfig.supabaseAnonKey
+      }
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((user) => {
+        if (!user) return;
+        const providerRaw =
+          user.app_metadata?.provider ||
+          (Array.isArray(user.app_metadata?.providers) ? user.app_metadata.providers[0] : 'OAuth');
+        const label =
+          String(providerRaw).toLowerCase() === 'facebook'
+            ? 'Facebook'
+            : String(providerRaw).toLowerCase() === 'google'
+            ? 'Google'
+            : String(providerRaw);
+        const fullName =
+          user.user_metadata?.full_name ||
+          user.user_metadata?.name ||
+          user.email ||
+          'Kaimynas';
+        const avatarUrl =
+          user.user_metadata?.avatar_url || user.user_metadata?.picture || null;
+
+        setAuthProvider(label);
+        setProfile((prev) => ({
+          ...prev,
+          name: fullName,
+          avatarUrl: avatarUrl || prev.avatarUrl
+        }));
+        setProfileDraft((prev) => ({
+          ...prev,
+          name: fullName,
+          avatarUrl: avatarUrl || prev.avatarUrl
+        }));
+        setIsAuthenticated(true);
+        window.history.replaceState(null, '', window.location.pathname + window.location.search);
+      })
+      .catch(() => {
+        // Klaida apdorojama per prisijungimo formą
+      });
+  }, [oauthConfig.supabaseUrl, oauthConfig.supabaseAnonKey]);
+
+  const handleSocialAuth = async (provider) => {
+    setAuthError('');
+    setAuthLoadingProvider(provider);
+    try {
+      const result = await triggerRealOAuthLogin(provider, oauthConfig, lang);
+      if (result?.redirected) return;
+
+      const resolvedName = result?.name || `${provider} User`;
+      const resolvedAvatar = result?.avatarUrl || null;
+      setAuthProvider(provider);
+      setProfile((prev) => ({
+        ...prev,
+        name: resolvedName,
+        avatarUrl: resolvedAvatar || prev.avatarUrl
+      }));
+      setProfileDraft((prev) => ({
+        ...prev,
+        name: resolvedName,
+        avatarUrl: resolvedAvatar || prev.avatarUrl
+      }));
+      setIsAuthenticated(true);
+      notify(
+        lang === 'lt'
+          ? `${authMode === 'register' ? 'Paskyra sukurta' : 'Prisijungta'} per ${provider}!`
+          : `${authMode === 'register' ? 'Signed up' : 'Signed in'} with ${provider}!`
+      );
+    } catch (err) {
+      setAuthError(err?.message || 'OAuth login failed');
+    } finally {
+      setAuthLoadingProvider('');
+    }
+  };
+
+  const handleEmailAuth = async (e) => {
+    e.preventDefault();
+    setAuthError('');
+    const cleanedEmail = authEmail.trim();
+    if (!cleanedEmail || !authPassword) return;
+
+    // Jei sukonfigūruotas Supabase, naudojame tikrą Supabase Auth el. pašto endpointą
+    if (oauthConfig.supabaseUrl && oauthConfig.supabaseAnonKey) {
+      setAuthLoadingProvider('Email');
+      try {
+        const cleanUrl = oauthConfig.supabaseUrl.replace(/\/+$/, '');
+        const endpoint =
+          authMode === 'register'
+            ? `${cleanUrl}/auth/v1/signup`
+            : `${cleanUrl}/auth/v1/token?grant_type=password`;
+
+        const res = await fetch(endpoint, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            apikey: oauthConfig.supabaseAnonKey
+          },
+          body: JSON.stringify({ email: cleanedEmail, password: authPassword })
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data?.error_description || data?.msg || data?.message || 'Auth error');
+        }
+
+        const userObj = data.user || data;
+        const fullName =
+          userObj?.user_metadata?.full_name ||
+          cleanedEmail.split('@')[0] ||
+          'Kaimynas';
+        setAuthProvider('Email');
+        setProfile((prev) => ({ ...prev, name: fullName }));
+        setProfileDraft((prev) => ({ ...prev, name: fullName }));
+        setIsAuthenticated(true);
+      } catch (err) {
+        setAuthError(err?.message || 'Email authentication failed');
+      } finally {
+        setAuthLoadingProvider('');
+      }
+      return;
+    }
+
+    const derivedName = cleanedEmail.split('@')[0].replace(/[._-]+/g, ' ');
+    const formattedName = derivedName.charAt(0).toUpperCase() + derivedName.slice(1);
     setAuthProvider('Email');
     setProfile((prev) => ({ ...prev, name: formattedName }));
     setProfileDraft((prev) => ({ ...prev, name: formattedName }));
@@ -1044,6 +1395,18 @@ export default function App() {
   const handleLogout = () => {
     setIsAuthenticated(false);
     setAuthMode('login');
+    setAuthError('');
+  };
+
+  const handleSaveMapsKey = (keyVal) => {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      if (keyVal) {
+        window.localStorage.setItem('kimo_google_maps_api_key', keyVal);
+      } else {
+        window.localStorage.removeItem('kimo_google_maps_api_key');
+      }
+    }
+    setMapsApiKey(keyVal);
   };
 
   const enrichedActivities = useMemo(() => {
@@ -1509,22 +1872,99 @@ export default function App() {
             <div className="space-y-2.5">
               <button
                 type="button"
+                disabled={Boolean(authLoadingProvider)}
                 onClick={() => handleSocialAuth('Google')}
-                className="w-full py-3 px-4 rounded-2xl bg-white hover:bg-stone-50 border border-stone-200 text-xs font-bold text-[#1C1917] flex items-center justify-center gap-2.5 shadow-2xs transition cursor-pointer"
+                className="w-full py-3 px-4 rounded-2xl bg-white hover:bg-stone-50 disabled:opacity-60 border border-stone-200 text-xs font-bold text-[#1C1917] flex items-center justify-center gap-2.5 shadow-2xs transition cursor-pointer"
               >
                 <GoogleIcon />
-                <span>{t.googleAuthBtn}</span>
+                <span>
+                  {authLoadingProvider === 'Google' ? t.authConnecting : t.googleAuthBtn}
+                </span>
               </button>
 
               <button
                 type="button"
+                disabled={Boolean(authLoadingProvider)}
                 onClick={() => handleSocialAuth('Facebook')}
-                className="w-full py-3 px-4 rounded-2xl bg-[#1877F2] hover:bg-[#1565D8] text-xs font-bold text-white flex items-center justify-center gap-2.5 shadow-2xs transition cursor-pointer"
+                className="w-full py-3 px-4 rounded-2xl bg-[#1877F2] hover:bg-[#1565D8] disabled:opacity-60 text-xs font-bold text-white flex items-center justify-center gap-2.5 shadow-2xs transition cursor-pointer"
               >
                 <FacebookIcon />
-                <span>{t.facebookAuthBtn}</span>
+                <span>
+                  {authLoadingProvider === 'Facebook' ? t.authConnecting : t.facebookAuthBtn}
+                </span>
               </button>
             </div>
+
+            {authError && (
+              <div className="p-3 rounded-2xl bg-rose-50 border border-rose-200 text-xs text-rose-700 space-y-1">
+                <p className="font-bold">{t.authErrorTitle}</p>
+                <p className="text-[11px] leading-snug">{authError}</p>
+                <p className="text-[11px] text-rose-600/90 leading-snug">{t.authConfigHint}</p>
+              </div>
+            )}
+
+            <div className="flex justify-center">
+              <button
+                type="button"
+                onClick={() => setShowAuthSettings((prev) => !prev)}
+                className="text-[11px] font-bold text-[#D95D39] hover:underline cursor-pointer"
+              >
+                {t.authClientConfigTitle}
+              </button>
+            </div>
+
+            {showAuthSettings && (
+              <form
+                onSubmit={handleSaveOAuthConfig}
+                className="bg-white p-4 rounded-3xl border border-orange-200 space-y-2.5"
+              >
+                <p className="text-[11px] font-extrabold text-[#1C1917]">
+                  {t.authClientConfigTitle}
+                </p>
+                <input
+                  type="text"
+                  value={oauthDraft.supabaseUrl}
+                  onChange={(e) =>
+                    setOauthDraft((prev) => ({ ...prev, supabaseUrl: e.target.value }))
+                  }
+                  placeholder={t.authSupabaseUrlPh}
+                  className="w-full px-3 py-2 rounded-xl bg-stone-100 text-xs outline-none"
+                />
+                <input
+                  type="password"
+                  value={oauthDraft.supabaseAnonKey}
+                  onChange={(e) =>
+                    setOauthDraft((prev) => ({ ...prev, supabaseAnonKey: e.target.value }))
+                  }
+                  placeholder={t.authSupabaseKeyPh}
+                  className="w-full px-3 py-2 rounded-xl bg-stone-100 text-xs outline-none"
+                />
+                <input
+                  type="text"
+                  value={oauthDraft.googleClientId}
+                  onChange={(e) =>
+                    setOauthDraft((prev) => ({ ...prev, googleClientId: e.target.value }))
+                  }
+                  placeholder={t.authGoogleClientIdPh}
+                  className="w-full px-3 py-2 rounded-xl bg-stone-100 text-xs outline-none"
+                />
+                <input
+                  type="text"
+                  value={oauthDraft.facebookAppId}
+                  onChange={(e) =>
+                    setOauthDraft((prev) => ({ ...prev, facebookAppId: e.target.value }))
+                  }
+                  placeholder={t.authFacebookAppIdPh}
+                  className="w-full px-3 py-2 rounded-xl bg-stone-100 text-xs outline-none"
+                />
+                <button
+                  type="submit"
+                  className="w-full py-2.5 rounded-2xl bg-[#D95D39] hover:bg-[#c24d2b] text-white text-xs font-bold cursor-pointer"
+                >
+                  {t.authSaveConfigBtn}
+                </button>
+              </form>
+            )}
 
             <div className="relative py-1 flex items-center justify-center">
               <div className="border-t border-stone-200 w-full" />
