@@ -1,948 +1,2479 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { supabase } from './supabaseClient';
-import { MapContainer, TileLayer, Marker, Popup, Circle, useMap } from 'react-leaflet';
-import L from 'leaflet';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
-  MapPin, MessageSquare, Plus, Send,
-  LogOut, SlidersHorizontal, Navigation, X
+  MapPin,
+  MessageCircle,
+  Users,
+  SlidersHorizontal,
+  X,
+  Send,
+  Clock,
+  ShieldCheck,
+  Sparkles,
+  User,
+  Edit3,
+  Check,
+  Compass,
+  LayoutList,
+  LocateFixed,
+  Languages,
+  Eye,
+  EyeOff,
+  Calendar,
+  Camera,
+  Trash2
 } from 'lucide-react';
 
-// --- PAGALBINĖS FUNKCIJOS ---
+/**
+ * Dvikalbės kategorijos su pastoviais ID ir skirtingomis spalvomis,
+ * kad jos būtų lengvai atpažįstamos juostoje, sraute ir žemėlapyje.
+ */
+const CATEGORIES = [
+  {
+    id: 'all',
+    lt: 'Visi',
+    en: 'All',
+    pillActive: 'bg-[#1C1917] text-white border-[#1C1917]',
+    pillIdle: 'bg-stone-100 text-stone-700 border-stone-200 hover:bg-stone-200/80',
+    badge: 'bg-stone-100 text-stone-800 border-stone-200',
+    pinBg: 'bg-stone-800',
+    dot: 'bg-stone-600'
+  },
+  {
+    id: 'events',
+    lt: 'Renginiai',
+    en: 'Events',
+    pillActive: 'bg-violet-600 text-white border-violet-600',
+    pillIdle: 'bg-violet-50 text-violet-700 border-violet-200 hover:bg-violet-100',
+    badge: 'bg-violet-50 text-violet-700 border-violet-200',
+    pinBg: 'bg-violet-600',
+    dot: 'bg-violet-500'
+  },
+  {
+    id: 'active',
+    lt: 'Aktyviai',
+    en: 'Active',
+    pillActive: 'bg-emerald-600 text-white border-emerald-600',
+    pillIdle: 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100',
+    badge: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+    pinBg: 'bg-emerald-600',
+    dot: 'bg-emerald-500'
+  },
+  {
+    id: 'social',
+    lt: 'Kava ir pokalbiai',
+    en: 'Coffee & Chats',
+    pillActive: 'bg-amber-600 text-white border-amber-600',
+    pillIdle: 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100',
+    badge: 'bg-amber-50 text-amber-800 border-amber-200',
+    pinBg: 'bg-amber-600',
+    dot: 'bg-amber-500'
+  },
+  {
+    id: 'creative',
+    lt: 'Kūryba',
+    en: 'Creative',
+    pillActive: 'bg-rose-600 text-white border-rose-600',
+    pillIdle: 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100',
+    badge: 'bg-rose-50 text-rose-700 border-rose-200',
+    pinBg: 'bg-rose-600',
+    dot: 'bg-rose-500'
+  },
+  {
+    id: 'help',
+    lt: 'Pagalba',
+    en: 'Help',
+    pillActive: 'bg-sky-600 text-white border-sky-600',
+    pillIdle: 'bg-sky-50 text-sky-700 border-sky-200 hover:bg-sky-100',
+    badge: 'bg-sky-50 text-sky-700 border-sky-200',
+    pinBg: 'bg-sky-600',
+    dot: 'bg-sky-500'
+  },
+  {
+    id: 'pets',
+    lt: 'Su augintiniais',
+    en: 'Pets',
+    pillActive: 'bg-orange-600 text-white border-orange-600',
+    pillIdle: 'bg-orange-50 text-orange-700 border-orange-200 hover:bg-orange-100',
+    badge: 'bg-orange-50 text-orange-700 border-orange-200',
+    pinBg: 'bg-orange-600',
+    dot: 'bg-orange-500'
+  }
+];
 
-function getDistanceMeters(lat1, lon1, lat2, lon2) {
-  if (!lat1 || !lon1 || !lat2 || !lon2) return 0;
+const DURATION_OPTIONS = [
+  { id: '15m', lt: '15 min.', en: '15 min' },
+  { id: '30m', lt: '30 min.', en: '30 min' },
+  { id: '1h', lt: '1 val.', en: '1 hr' },
+  { id: '2h', lt: '2 val.', en: '2 hrs' },
+  { id: 'halfday', lt: 'Pusė dienos (4 val.)', en: 'Half day (4 hrs)' },
+  { id: 'multiday', lt: 'Kelios dienos (pasirinkti datą iki)', en: 'Multiple days (pick end date)' }
+];
+
+const VILNIUS_DISTRICTS = [
+  { id: 'naujamiestis', lt: 'Naujamiestis, Vilnius', en: 'Naujamiestis, Vilnius', lat: 54.6775, lng: 25.2715 },
+  { id: 'senamiestis', lt: 'Senamiestis, Vilnius', en: 'Old Town, Vilnius', lat: 54.6822, lng: 25.2876 },
+  { id: 'zverynas', lt: 'Žvėrynas, Vilnius', en: 'Žvėrynas, Vilnius', lat: 54.6915, lng: 25.2602 },
+  { id: 'uzupis', lt: 'Užupis, Vilnius', en: 'Užupis, Vilnius', lat: 54.6806, lng: 25.2974 },
+  { id: 'snipiskes', lt: 'Šnipiškės, Vilnius', en: 'Šnipiškės, Vilnius', lat: 54.6976, lng: 25.2797 },
+  { id: 'antakalnis', lt: 'Antakalnis, Vilnius', en: 'Antakalnis, Vilnius', lat: 54.7021, lng: 25.3112 }
+];
+
+const QUICK_STREET_PRESETS = [
+  'Vytenio g. 18, Vilnius',
+  'Naugarduko g. 41, Vilnius',
+  'Paupio g. 11, Vilnius',
+  'Kęstučio g. 14, Vilnius',
+  'Lvovo g. 25, Vilnius'
+];
+
+const UI_TEXT = {
+  lt: {
+    brandSub: 'Vilniaus kaimynų veiklos ir susitikimai',
+    addPost: '+ Skelbimas',
+    radiusLabel: 'Paieškos spindulys',
+    filterBtn: 'Filtras',
+    privacyNote: 'Žemėlapyje matomi tik užsiėmimų taškai ir jūsų orientacinė vieta (AŠ). Kitų žmonių buvimo vieta nerodoma.',
+    mePinLabel: 'AŠ',
+    meCardTitle: 'Jūsų orientacinė vieta',
+    meCardHint: 'Kiti kaimynai nemato jūsų tikslaus taško žemėlapyje.',
+    centerOnMe: 'Centruoti į AŠ',
+    joinActivity: 'Noriu prisijungti',
+    openChat: 'Atidaryti pokalbį',
+    editActivityBtn: 'Redaguoti',
+    deleteActivityBtn: 'Ištrinti',
+    hostedBy: 'Paskelbė',
+    youBadge: 'Jūs',
+    goingCount: 'dalyvauja',
+    away: 'nuo jūsų',
+    showOriginal: 'Rodyti originalą',
+    showTranslated: 'Rodyti lietuviškai',
+    emptyFeed: 'Pasirinktoje kategorijoje ir spindulyje užsiėmimų kol kas nėra.',
+    resetFilters: 'Rodyti visus Vilniaus užsiėmimus',
+    navMap: 'Žemėlapis',
+    navFeed: 'Srautas',
+    navMessages: 'Žinutės',
+    navProfile: 'Profilis',
+    messagesTitle: 'Pokalbiai su organizatoriais',
+    messagesSub: 'Susitarkite dėl susitikimo vietos ar laiko',
+    noMessages: 'Dar neturite aktyvių pokalbių. Paspauskite „Noriu prisijungti“ prie bet kurio užsiėmimo!',
+    backToThreads: 'Visi pokalbiai',
+    typeMessage: 'Parašykite žinutę...',
+    sendBtn: 'Siųsti',
+    quickReplies: ['Labas! Kur tiksliai susitinkame?', 'Ar dar yra laisvų vietų?', 'Būsiu laiku!'],
+    profileTitle: 'Mano profilis ir rajonas',
+    profileSub: 'Tvarkykite savo Vilniaus kaimynystės nustatymus',
+    fieldName: 'Vardas',
+    fieldDistrict: 'Rajonas',
+    fieldInterests: 'Mano pomėgiai',
+    fieldBio: 'Apie mane',
+    uploadPhotoBtn: 'Įkelti nuotrauką',
+    removePhotoBtn: 'Pašalinti',
+    saveProfile: 'Išsaugoti profilį',
+    profileSaved: 'Profilio ir rajono nustatymai išsaugoti!',
+    languageSetting: 'Programėlės kalba',
+    privacySettingTitle: 'Privatumo režimas',
+    privacySettingDesc: 'Jūsų tiksli buvimo vieta niekada nerodoma kitiems nariams.',
+    myActivitiesTitle: 'Mano sukurti užsiėmimai',
+    noMyActivities: 'Dar nesukūrėte savo užsiėmimo. Paspauskite „+ Skelbimas“ viršuje!',
+    modalTitle: 'Naujas užsiėmimas',
+    modalEditTitle: 'Redaguoti užsiėmimą',
+    modalSub: 'Pakvieskite kaimynus prisijungti šalia namų',
+    modalEditSub: 'Atnaujinkite laiką, vietą ar aprašymą',
+    mPostLang: 'Skelbimo kalba',
+    mCategory: 'Kategorija',
+    mTitle: 'Pavadinimas',
+    mTitlePh: 'pvz., Rytinė kava ir pokalbis apie knygas',
+    mAddress: 'Užsiėmimo adresas',
+    mAddressPh: 'pvz., Vytenio g., Vilnius',
+    mStartDate: 'Pradžios data',
+    mStartTime: 'Pradžios laikas',
+    mDuration: 'Trukmė / laikotarpis',
+    mEndDate: 'Pabaigos data (jei kelios dienos)',
+    mMaxSpots: 'Vietų sk.',
+    mDesc: 'Aprašymas',
+    mDescPh: 'Trumpai aprašykite veiklą, tempą ar susitikimo vietą...',
+    mCancel: 'Atšaukti',
+    mPublish: 'Paskelbti',
+    mSaveChanges: 'Išsaugoti pakeitimus',
+    publishing: 'Ieškoma adreso...',
+    createdToast: 'Užsiėmimas paskelbtas žemėlapyje ir sraute!',
+    updatedToast: 'Užsiėmimas sėkmingai atnaujintas!',
+    deletedToast: 'Užsiėmimas pašalintas.',
+    joinedIntroPrefix: 'Labas! Norėčiau prisijungti prie užsiėmimo:'
+  },
+  en: {
+    brandSub: 'Vilnius neighborhood activities & meetups',
+    addPost: '+ Activity',
+    radiusLabel: 'Search radius',
+    filterBtn: 'Filter',
+    privacyNote: 'Only activity pins and your approximate ME marker appear on the map. Other people’s locations are never shown.',
+    mePinLabel: 'ME',
+    meCardTitle: 'Your approximate area',
+    meCardHint: 'Other neighbors never see your exact location on the map.',
+    centerOnMe: 'Center on ME',
+    joinActivity: 'Join Meetup',
+    openChat: 'Open chat',
+    editActivityBtn: 'Edit',
+    deleteActivityBtn: 'Delete',
+    hostedBy: 'Posted by',
+    youBadge: 'You',
+    goingCount: 'going',
+    away: 'away',
+    showOriginal: 'Show original',
+    showTranslated: 'Translate to EN',
+    emptyFeed: 'No activities found in this category and radius yet.',
+    resetFilters: 'Show all Vilnius activities',
+    navMap: 'Map',
+    navFeed: 'Feed',
+    navMessages: 'Messages',
+    navProfile: 'Profile',
+    messagesTitle: 'Messages with Hosts',
+    messagesSub: 'Coordinate meeting spots and details nearby',
+    noMessages: 'No active chats yet. Tap “Join Meetup” on any activity to start talking!',
+    backToThreads: 'All chats',
+    typeMessage: 'Write a message...',
+    sendBtn: 'Send',
+    quickReplies: ['Hi! Where exactly are we meeting?', 'Are there still spots open?', 'See you there!'],
+    profileTitle: 'My Profile & Neighborhood',
+    profileSub: 'Manage your Vilnius neighborhood settings',
+    fieldName: 'Display Name',
+    fieldDistrict: 'Neighborhood',
+    fieldInterests: 'My Interests',
+    fieldBio: 'About Me',
+    uploadPhotoBtn: 'Upload photo',
+    removePhotoBtn: 'Remove',
+    saveProfile: 'Save Profile',
+    profileSaved: 'Profile and neighborhood updated!',
+    languageSetting: 'App Language',
+    privacySettingTitle: 'Privacy Mode',
+    privacySettingDesc: 'Your live location is never shared with other neighbors.',
+    myActivitiesTitle: 'My Posted Activities',
+    noMyActivities: 'You haven’t posted an activity yet. Tap “+ Activity” at the top!',
+    modalTitle: 'New Activity',
+    modalEditTitle: 'Edit Activity',
+    modalSub: 'Invite neighbors nearby in Vilnius to join in',
+    modalEditSub: 'Update the schedule, address, or description',
+    mPostLang: 'Post language',
+    mCategory: 'Category',
+    mTitle: 'Title',
+    mTitlePh: 'e.g., Morning coffee & book chat',
+    mAddress: 'Activity address',
+    mAddressPh: 'e.g., Vytenio g., Vilnius',
+    mStartDate: 'Start date',
+    mStartTime: 'Start time',
+    mDuration: 'Duration / span',
+    mEndDate: 'End date (for multi-day)',
+    mMaxSpots: 'Max spots',
+    mDesc: 'Description',
+    mDescPh: 'Share a quick note about the vibe, pace, or meeting spot...',
+    mCancel: 'Cancel',
+    mPublish: 'Publish',
+    mSaveChanges: 'Save Changes',
+    publishing: 'Locating address...',
+    createdToast: 'Activity published to map and feed!',
+    updatedToast: 'Activity updated!',
+    deletedToast: 'Activity removed.',
+    joinedIntroPrefix: 'Hi! I would love to join your activity:'
+  }
+};
+
+function getTodayIso() {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function addDaysIso(isoStr, days) {
+  const [y, m, d] = isoStr.split('-').map(Number);
+  const dt = new Date(y, (m || 1) - 1, (d || 1) + days);
+  return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(
+    dt.getDate()
+  ).padStart(2, '0')}`;
+}
+
+function formatScheduleLabel({ startDate, startTime, durationId, endDate }, lang) {
+  if (!startDate) return startTime || '';
+  const today = getTodayIso();
+  const tomorrow = addDaysIso(today, 1);
+
+  const formatShortDate = (iso) => {
+    if (iso === today) return lang === 'lt' ? 'Šiandien' : 'Today';
+    if (iso === tomorrow) return lang === 'lt' ? 'Rytoj' : 'Tomorrow';
+    const [, mm, dd] = iso.split('-');
+    return `${mm}-${dd}`;
+  };
+
+  const durObj = DURATION_OPTIONS.find((d) => d.id === durationId);
+  const durText = durObj ? durObj[lang] : '';
+
+  if (durationId === 'multiday' && endDate && endDate > startDate) {
+    return `${formatShortDate(startDate)} ${startTime || ''} → ${formatShortDate(endDate)}`.trim();
+  }
+
+  const base = `${formatShortDate(startDate)} ${startTime || ''}`.trim();
+  return durText && durationId !== 'multiday' ? `${base} (${durText})` : base;
+}
+
+const TODAY_ISO = getTodayIso();
+const TOMORROW_ISO = addDaysIso(TODAY_ISO, 1);
+const WEEKEND_ISO = addDaysIso(TODAY_ISO, 2);
+
+const INITIAL_ACTIVITIES = [
+  {
+    id: 'act-1',
+    originalLang: 'lt',
+    categoryId: 'social',
+    titleLt: 'Kava ir pokalbis apie knygas',
+    titleEn: 'Coffee & Book Chat',
+    descLt: 'Susitinkame jaukioje kavinėje Naujamiestyje, pasidaliname ką skaitome ir ramiai pabendraujame.',
+    descEn: 'Meet at a cozy Naujamiestis café, swap book recommendations, and chat with neighbors.',
+    address: 'Vytenio g. 20, Vilnius',
+    districtLt: 'Naujamiestis',
+    districtEn: 'Naujamiestis',
+    startDate: TODAY_ISO,
+    startTime: '18:30',
+    durationId: '1h',
+    endDate: TODAY_ISO,
+    hostName: 'Austėja K.',
+    hostAvatar: 'AK',
+    hostPhoto: null,
+    attendees: 4,
+    maxSpots: 6,
+    lat: 54.6792,
+    lng: 25.2724,
+    isMine: false
+  },
+  {
+    id: 'act-2',
+    originalLang: 'en',
+    categoryId: 'active',
+    titleLt: 'Lėtas vakarinis bėgimas palei Nerį',
+    titleEn: 'Easy Evening Run Along Neris',
+    descLt: 'Rami ~5 km distancija maloniu tempu (apie 5:50 min/km). Kviečiame prisijungti ir pradedančiuosius.',
+    descEn: 'Relaxed ~5 km route at a conversational pace (~5:50 min/km). Beginners and expats very welcome!',
+    address: 'Kęstučio g. 14, Vilnius',
+    districtLt: 'Žvėrynas',
+    districtEn: 'Žvėrynas',
+    startDate: TODAY_ISO,
+    startTime: '19:00',
+    durationId: '1h',
+    endDate: TODAY_ISO,
+    hostName: 'Mantas V.',
+    hostAvatar: 'MV',
+    hostPhoto: null,
+    attendees: 5,
+    maxSpots: 8,
+    lat: 54.6912,
+    lng: 25.2615,
+    isMine: false
+  },
+  {
+    id: 'act-3',
+    originalLang: 'lt',
+    categoryId: 'creative',
+    titleLt: 'Popietės eskizai Užupio kiemelyje',
+    titleEn: 'Afternoon Sketching in Užupis',
+    descLt: 'Pasiimkite bloknotą ar akvarelę – piešime senamiesčio detales ir pasidalinsime idėjomis.',
+    descEn: 'Bring a sketchbook or watercolors—we will sketch courtyard details and share creative tips.',
+    address: 'Paupio g. 11, Vilnius',
+    districtLt: 'Užupis',
+    districtEn: 'Užupis',
+    startDate: WEEKEND_ISO,
+    startTime: '14:00',
+    durationId: '2h',
+    endDate: WEEKEND_ISO,
+    hostName: 'Elena R.',
+    hostAvatar: 'ER',
+    hostPhoto: null,
+    attendees: 3,
+    maxSpots: 6,
+    lat: 54.6799,
+    lng: 25.2948,
+    isMine: false
+  },
+  {
+    id: 'act-4',
+    originalLang: 'en',
+    categoryId: 'pets',
+    titleLt: 'Trumpas pasivaikščiojimas su šunimis Bernardinų sode',
+    titleEn: 'Quick Dog Walk by Bernardine Garden',
+    descLt: 'Draugiškas 30 min. pasivaikščiojimas su keturkojais, kad šunys pažaistų, o kaimynai susipažintų.',
+    descEn: 'Friendly 30-minute walk with dogs so pups can socialize and neighbors can swap local tips.',
+    address: 'Barboros Radvilaitės g. 8, Vilnius',
+    districtLt: 'Senamiestis',
+    districtEn: 'Old Town',
+    startDate: TOMORROW_ISO,
+    startTime: '11:00',
+    durationId: '30m',
+    endDate: TOMORROW_ISO,
+    hostName: 'Lukas T.',
+    hostAvatar: 'LT',
+    hostPhoto: null,
+    attendees: 6,
+    maxSpots: 8,
+    lat: 54.6844,
+    lng: 25.2912,
+    isMine: false
+  },
+  {
+    id: 'act-5',
+    originalLang: 'lt',
+    categoryId: 'help',
+    titleLt: 'Savaitgalio augalų ir sodinukų mainų stotelė',
+    titleEn: 'Weekend Plant & Cutting Swap',
+    descLt: 'Kelias dienas laiptinės kiemelyje paliekame lentyną kambarinių gėlių atžaloms ir sodinukams mainytis.',
+    descEn: 'Multi-day courtyard swap shelf for houseplant cuttings and seedlings—drop by anytime!',
+    address: 'Lvovo g. 25, Vilnius',
+    districtLt: 'Šnipiškės',
+    districtEn: 'Šnipiškės',
+    startDate: TOMORROW_ISO,
+    startTime: '10:00',
+    durationId: 'multiday',
+    endDate: addDaysIso(TOMORROW_ISO, 2),
+    hostName: 'Goda M.',
+    hostAvatar: 'GM',
+    hostPhoto: null,
+    attendees: 7,
+    maxSpots: 12,
+    lat: 54.6968,
+    lng: 25.2789,
+    isMine: false
+  },
+  {
+    id: 'act-6',
+    originalLang: 'lt',
+    categoryId: 'events',
+    titleLt: 'Kiemo stalo žaidimų vakaras',
+    titleEn: 'Neighborhood Board Game Night',
+    descLt: 'Atsinešu kelis lengvus vakarėlių ir strateginius žaidimus. Puiki proga susipažinti su kaimynais.',
+    descEn: 'Bringing a few approachable party and strategy games—great way to meet neighbors nearby.',
+    address: 'Naugarduko g. 41, Vilnius',
+    districtLt: 'Naujamiestis',
+    districtEn: 'Naujamiestis',
+    startDate: TOMORROW_ISO,
+    startTime: '19:30',
+    durationId: '2h',
+    endDate: TOMORROW_ISO,
+    hostName: 'Dominykas S.',
+    hostAvatar: 'DS',
+    hostPhoto: null,
+    attendees: 4,
+    maxSpots: 6,
+    lat: 54.6754,
+    lng: 25.2685,
+    isMine: false
+  },
+  {
+    id: 'act-7',
+    originalLang: 'en',
+    categoryId: 'social',
+    titleLt: 'Greita 15 min. rytinė kava Sapiegų parke',
+    titleEn: 'Quick 15-Min Morning Coffee in Sapieha Park',
+    descLt: 'Trumpas 15 minučių stabtelėjimas su kava prieš darbus Sapiegų parke – tiek lietuviškai, tiek angliškai.',
+    descEn: 'Quick 15-minute coffee hello in Sapieha Park before work—Lithuanian and English speakers welcome.',
+    address: 'Antakalnio g. 17, Vilnius',
+    districtLt: 'Antakalnis',
+    districtEn: 'Antakalnis',
+    startDate: TOMORROW_ISO,
+    startTime: '08:45',
+    durationId: '15m',
+    endDate: TOMORROW_ISO,
+    hostName: 'Claire D.',
+    hostAvatar: 'CD',
+    hostPhoto: null,
+    attendees: 3,
+    maxSpots: 7,
+    lat: 54.7005,
+    lng: 25.3082,
+    isMine: false
+  }
+];
+
+const INITIAL_THREADS = [
+  {
+    id: 'thread-1',
+    activityId: 'act-1',
+    hostName: 'Austėja K.',
+    hostAvatar: 'AK',
+    activityTitleLt: 'Kava ir pokalbis apie knygas',
+    activityTitleEn: 'Coffee & Book Chat',
+    unread: 1,
+    messages: [
+      {
+        id: 'm-1',
+        sender: 'host',
+        textLt: 'Labas! Lauksime prie lango kavinėje Vytenio g. 20. Jei vėluosi kelias minutes – viskas gerai!',
+        textEn: 'Hi! We will be sitting near the window at Vytenio g. 20. Totally fine if you arrive a few minutes late!',
+        time: '16:12'
+      }
+    ]
+  }
+];
+
+function calculateDistanceMeters(lat1, lng1, lat2, lng2) {
   const R = 6371e3;
-  const p1 = (Number(lat1) * Math.PI) / 180;
-  const p2 = (Number(lat2) * Math.PI) / 180;
-  const dp = ((Number(lat2) - Number(lat1)) * Math.PI) / 180;
-  const dl = ((Number(lon2) - Number(lon1)) * Math.PI) / 180;
+  const p1 = (lat1 * Math.PI) / 180;
+  const p2 = (lat2 * Math.PI) / 180;
+  const dp = ((lat2 - lat1) * Math.PI) / 180;
+  const dl = ((lng2 - lng1) * Math.PI) / 180;
   const a =
     Math.sin(dp / 2) * Math.sin(dp / 2) +
     Math.cos(p1) * Math.cos(p2) * Math.sin(dl / 2) * Math.sin(dl / 2);
-  return Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return Math.round(R * c);
 }
 
-const createCustomIcon = (color = '#F97316', label = '') =>
-  L.divIcon({
-    className: 'custom-pin',
-    html: `<div style="background:${color};width:34px;height:34px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);border:3px solid white;box-shadow:0 4px 10px rgba(0,0,0,0.25);display:flex;align-items:center;justify-content:center;">
-      <span style="transform:rotate(45deg);color:white;font-weight:bold;font-size:12px;">${label}</span>
-    </div>`,
-    iconSize: [34, 34],
-    iconAnchor: [17, 34],
-  });
+function formatDistance(meters, lang) {
+  if (meters < 1000) return `${meters} m`;
+  const km = (meters / 1000).toFixed(1);
+  return lang === 'lt' ? `${km} km` : `${km} km`;
+}
 
-  async function geocodeAddress(address) {
-  const query = address?.trim();
-  if (!query) return null;
+async function geocodeVilniusAddress(address, fallbackLat, fallbackLng) {
+  const clean = address.trim();
+  if (!clean) {
+    return { lat: fallbackLat + 0.0012, lng: fallbackLng + 0.0014 };
+  }
 
   try {
-    const res = await fetch(
-      `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(query)}`
-    );
-    if (!res.ok) return null;
-    const data = await res.json();
-    if (!Array.isArray(data) || data.length === 0) return null;
-
-    return {
-      lat: Number(data[0].lat),
-      lng: Number(data[0].lon)
-    };
-  } catch {
-    return null;
-  }
-}
-
-function RecenterMap({ lat, lng }) {
-  const map = useMap();
-  useEffect(() => {
-    if (lat && lng) map.setView([Number(lat), Number(lng)], 15);
-  }, [lat, lng, map]);
-  return null;
-}
-
-const ALL_INTERESTS = ['Kava', 'Šunys', 'Bėgimas', 'Knygos', 'Augalai', 'Tapyba', 'Dviračiai', 'Kinas', 'Pagalba'];
-const CATEGORIES = ['Visi', 'Pagalba', 'Dalinuosi', 'Renginiai', 'Gyvūnai'];
-const POST_CATEGORIES = ['Pagalba', 'Dalinuosi', 'Renginiai', 'Gyvūnai'];
-
-export default function App() {
-  const [session, setSession] = useState(null);
-  const [profile, setProfile] = useState(null);
-  const [authScreen, setAuthScreen] = useState('INTRO'); // INTRO | LOGIN | REGISTER | LOCATION
-  const [activeTab, setActiveTab] = useState('MAP'); // MAP | FEED | COMMUNITY | MESSAGES | PROFILE
-  const [loading, setLoading] = useState(true);
-
-  const [neighbors, setNeighbors] = useState([]);
-  const [posts, setPosts] = useState([]);
-  const [messages, setMessages] = useState([]);
-
-  const [maxDistance, setMaxDistance] = useState(1500);
-  const [selectedCategory, setSelectedCategory] = useState('Visi');
-  const [selectedInterest, setSelectedInterest] = useState('');
-  const [showFilters, setShowFilters] = useState(false);
-
-  const [selectedNeighbor, setSelectedNeighbor] = useState(null);
-  const [activeChatUser, setActiveChatUser] = useState(null);
-  const [chatText, setChatText] = useState('');
-  const [showNewPost, setShowNewPost] = useState(false);
-
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [fullName, setFullName] = useState('');
-  const [age, setAge] = useState('30');
-  const [gender, setGender] = useState('Moteris');
-  const [bio, setBio] = useState('');
-  const [interests, setInterests] = useState(['Kava', 'Augalai']);
-  const [authError, setAuthError] = useState('');
-
-  const [postTitle, setPostTitle] = useState('');
-  const [postContent, setPostContent] = useState('');
-  const [postAddress, setPostAddress] = useState('');
-  const [postCategory, setPostCategory] = useState('Pagalba');
-
-  const chatEndRef = useRef(null);
-
-  // 1. Sesijos tikrinimas
-  useEffect(() => {
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      setSession(session);
-      if (session) fetchUserProfile(session.user.id);
-      else setLoading(false);
+    const query = clean.toLowerCase().includes('vilnius') ? clean : `${clean}, Vilnius, Lithuania`;
+    const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(query)}`;
+    const response = await fetch(url, {
+      headers: { Accept: 'application/json' }
     });
-
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-      setSession(session);
-      if (session) fetchUserProfile(session.user.id);
-      else {
-        setProfile(null);
-        setLoading(false);
+    if (response.ok) {
+      const results = await response.json();
+      if (Array.isArray(results) && results.length > 0) {
+        const parsedLat = parseFloat(results[0].lat);
+        const parsedLng = parseFloat(results[0].lon);
+        if (!Number.isNaN(parsedLat) && !Number.isNaN(parsedLng)) {
+          return { lat: parsedLat, lng: parsedLng };
+        }
       }
-    });
+    }
+  } catch {
+    // Jei tinklas blokuoja išorinį geokodavimą, naudojame deterministinį poslinkį Vilniuje
+  }
 
-    return () => subscription.unsubscribe();
+  let hash = 0;
+  for (let i = 0; i < clean.length; i += 1) {
+    hash = (hash * 31 + clean.charCodeAt(i)) % 1000;
+  }
+  const offsetLat = ((hash % 40) - 20) * 0.00025;
+  const offsetLng = (((hash * 7) % 40) - 20) * 0.00035;
+  return {
+    lat: fallbackLat + offsetLat,
+    lng: fallbackLng + offsetLng
+  };
+}
+
+/**
+ * Interaktyvus Vilniaus žemėlapio komponentas (be jokio kito naudotojo buvimo vietos žymeklio –
+ * rodoma tik jūsų orientacinė vieta AŠ / ME ir pačių užsiėmimų taškai su kategorijų spalvomis).
+ */
+function VilniusInteractiveMap({
+  lang,
+  meLabel,
+  meLat,
+  meLng,
+  radiusMeters,
+  activities,
+  selectedActivityId,
+  onSelectActivity,
+  onSelectMe,
+  centerCoords
+}) {
+  const containerRef = useRef(null);
+  const [size, setSize] = useState({ width: 420, height: 500 });
+  const [panOffset, setPanOffset] = useState({ x: 0, y: 0 });
+  const dragStateRef = useRef({ dragging: false, startX: 0, startY: 0, origX: 0, origY: 0 });
+
+  useEffect(() => {
+    setPanOffset({ x: 0, y: 0 });
+  }, [centerCoords.lat, centerCoords.lng]);
+
+  useEffect(() => {
+    const updateSize = () => {
+      if (containerRef.current) {
+        const rect = containerRef.current.getBoundingClientRect();
+        setSize({
+          width: Math.max(280, Math.round(rect.width)),
+          height: Math.max(300, Math.round(rect.height))
+        });
+      }
+    };
+    updateSize();
+    window.addEventListener('resize', updateSize);
+    return () => window.removeEventListener('resize', updateSize);
   }, []);
 
-  // 2. Profilio ir visų duomenų užkrovimas
-  const fetchUserProfile = async (userId) => {
-    setLoading(true);
-    try {
-      const { data, error } = await supabase
-        .from('profiles')
-        .select('*')
-        .eq('id', userId)
-        .maybeSingle();
+  const metersPerPixel = Math.max(5.5, (radiusMeters * 2.4) / Math.min(size.width, size.height));
+  const latPerPixel = metersPerPixel / 111320;
+  const lngPerPixel = metersPerPixel / (111320 * Math.cos((centerCoords.lat * Math.PI) / 180));
 
-      if (error) {
-        console.error('Profilio užklausos klaida:', error);
-      }
-
-      if (data) {
-        setProfile(data);
-        if (!data.lat || !data.lng) {
-          setAuthScreen('LOCATION');
-        } else {
-          await loadCommunityData();
-        }
-      } else {
-        setAuthScreen('LOCATION');
-      }
-    } finally {
-      setLoading(false);
-    }
+  const projectToScreen = (lat, lng) => {
+    const dx = (lng - centerCoords.lng) / lngPerPixel + size.width / 2 + panOffset.x;
+    const dy = (centerCoords.lat - lat) / latPerPixel + size.height / 2 + panOffset.y;
+    return { x: dx, y: dy };
   };
 
-  const loadCommunityData = async () => {
-    const [{ data: profs }, { data: psts }, { data: msgs }] = await Promise.all([
-      supabase.from('profiles').select('*'),
-      supabase
-        .from('posts')
-        .select('*, profiles(full_name, avatar_url)')
-        .order('created_at', { ascending: false }),
-      supabase.from('messages').select('*').order('created_at', { ascending: true })
-    ]);
-    if (profs) setNeighbors(profs);
-    if (psts) setPosts(psts);
-    if (msgs) setMessages(msgs);
-  };
-
-  // 3. Realaus laiko (Realtime) žinučių ir skelbimų klausymasis
-  useEffect(() => {
-    if (!session) return;
-    const channel = supabase
-      .channel('kaimynas-realtime')
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, (payload) => {
-        setMessages((prev) =>
-          prev.some((m) => m.id === payload.new.id) ? prev : [...prev, payload.new]
-        );
-      })
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'posts' }, () => {
-        loadCommunityData();
-      })
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(channel);
+  const handlePointerDown = (e) => {
+    if (e.target.closest('button')) return;
+    const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+    const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+    dragStateRef.current = {
+      dragging: true,
+      startX: clientX,
+      startY: clientY,
+      origX: panOffset.x,
+      origY: panOffset.y
     };
-  }, [session]);
-
-  useEffect(() => {
-    chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages, activeChatUser]);
-
-  // --- VEIKSMAI ---
-
-  const handleRegister = async (e) => {
-    e.preventDefault();
-    setAuthError('');
-    const { data, error } = await supabase.auth.signUp({ email, password });
-    if (error) return setAuthError(error.message);
-
-    if (data.user) {
-      const avatar = `https://api.dicebear.com/7.x/notionists/svg?seed=${encodeURIComponent(fullName || email)}`;
-      await supabase.from('profiles').upsert(
-        {
-          id: data.user.id,
-          full_name: fullName || 'Kaimynas',
-          age: parseInt(age, 10) || 30,
-          gender,
-          bio,
-          interests,
-          avatar_url: avatar
-        },
-        { onConflict: 'id' }
-      );
-      setAuthScreen('LOCATION');
-    }
   };
 
-  const handleLogin = async (e) => {
-    e.preventDefault();
-    setAuthError('');
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
-    if (error) setAuthError('Neteisingas el. paštas arba slaptažodis');
-  };
-
-  const handleDetectLocation = () => {
-  if (!navigator.geolocation) {
-    alert('Jūsų naršyklė nepalaiko GPS vietos nustatymo.');
-    return;
-  }
-  navigator.geolocation.getCurrentPosition(
-    async (pos) => {
-      const { latitude, longitude } = pos.coords;
-      const resolvedName =
-        profile?.full_name?.trim() ||
-        session?.user?.user_metadata?.full_name?.trim() ||
-        session?.user?.email?.split('@')[0] ||
-        'Kaimynas';
-
-      const { error } = await supabase.from('profiles').upsert(
-        {
-          id: session.user.id,
-          full_name: resolvedName,
-          lat: latitude,
-          lng: longitude
-        },
-        { onConflict: 'id' }
-      );
-
-      if (error) {
-        console.error('GPS išsaugojimo klaida:', error);
-        alert('Nepavyko išsaugoti vietos: ' + error.message);
-        return;
-      }
-
-      await fetchUserProfile(session.user.id);
-    },
-    () => {
-      alert('Nepavyko gauti GPS. Patikrinkite, ar įjungtas vietos nustatymas.');
-    },
-    { enableHighAccuracy: true }
-  );
-};
-
-  const handleCreatePost = async (e) => {
-  e.preventDefault();
-  if (!postTitle.trim() || !profile?.lat || !profile?.lng) return;
-
-  const geocoded = await geocodeAddress(postAddress);
-  const targetLat = geocoded?.lat ?? Number(profile.lat) + (Math.random() - 0.5) * 0.0002;
-  const targetLng = geocoded?.lng ?? Number(profile.lng) + (Math.random() - 0.5) * 0.0002;
-
-  const { error } = await supabase.from('posts').insert({
-    user_id: session.user.id,
-    category: postCategory,
-    title: postTitle.trim(),
-    content: postContent.trim(),
-    address: postAddress.trim() || null,
-    lat: targetLat,
-    lng: targetLng
-  });
-
-  if (error) {
-    console.error('Skelbimo kūrimo klaida:', error);
-    alert('Nepavyko sukurti skelbimo: ' + error.message);
-    return;
-  }
-
-  setPostTitle('');
-  setPostContent('');
-  setPostAddress('');
-  setShowNewPost(false);
-  await loadCommunityData();
-};
-
-  const handleSendMessage = async (e) => {
-    e.preventDefault();
-    if (!chatText.trim() || !activeChatUser) return;
-    const text = chatText.trim();
-    setChatText('');
-
-    await supabase.from('messages').insert({
-      sender_id: session.user.id,
-      receiver_id: activeChatUser.id,
-      content: text
+  const handlePointerMove = (e) => {
+    if (!dragStateRef.current.dragging) return;
+    const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+    const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+    setPanOffset({
+      x: dragStateRef.current.origX + (clientX - dragStateRef.current.startX),
+      y: dragStateRef.current.origY + (clientY - dragStateRef.current.startY)
     });
   };
 
-  const handleLogout = async () => {
-    await supabase.auth.signOut();
-    setProfile(null);
-    setActiveChatUser(null);
-    setSelectedNeighbor(null);
-    setAuthScreen('INTRO');
+  const handlePointerUp = () => {
+    dragStateRef.current.dragging = false;
   };
 
-  const toggleInterest = (item) => {
-    setInterests((prev) =>
-      prev.includes(item) ? prev.filter((i) => i !== item) : [...prev, item]
-    );
-  };
+  const mePos = projectToScreen(meLat, meLng);
+  const radiusPx = Math.max(46, radiusMeters / metersPerPixel);
 
-  if (loading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-orange-500 text-white font-bold text-xl">
-        KAIMYNAS.LT kraunasi...
-      </div>
-    );
-  }
+  const nerisPoints = [
+    [54.703, 25.302],
+    [54.696, 25.286],
+    [54.692, 25.268],
+    [54.688, 25.252],
+    [54.678, 25.245]
+  ].map(([lat, lng]) => projectToScreen(lat, lng));
 
-  // ==========================================
-  // 1. NEPRISIJUNGUSIO VARTOTOJO EKRANAI
-  // ==========================================
-  if (!session || !profile?.lat || !profile?.lng) {
-    return (
-      <div className="max-w-md mx-auto min-h-screen bg-white shadow-xl flex flex-col justify-between">
-        {authScreen === 'INTRO' && (
-          <div className="flex-1 flex flex-col items-center justify-center p-8 text-center bg-gradient-to-b from-orange-50 to-white">
-            <div className="w-24 h-24 rounded-3xl bg-orange-500 flex items-center justify-center shadow-lg shadow-orange-200 mb-6">
-              <MapPin className="w-12 h-12 text-white" />
-            </div>
-            <h1 className="text-3xl font-black tracking-tight text-stone-800">
-              KAIMYNAS<span className="text-orange-500">.LT</span>
-            </h1>
-            <p className="text-stone-500 mt-3 text-sm leading-relaxed">
-              Susipažink su savo namo ir rajono kaimynais, dalinkis daiktais, pagalba bei idėjomis čia ir dabar.
-            </p>
-            <div className="w-full space-y-3 mt-10">
-              <button
-                onClick={() => setAuthScreen('REGISTER')}
-                className="w-full py-4 bg-orange-500 text-white font-bold rounded-2xl shadow-md hover:bg-orange-600 transition"
-              >
-                Sukurti paskyrą
-              </button>
-              <button
-                onClick={() => setAuthScreen('LOGIN')}
-                className="w-full py-4 bg-orange-50 text-orange-600 font-bold rounded-2xl hover:bg-orange-100 transition"
-              >
-                Jau turiu paskyrą
-              </button>
-            </div>
-          </div>
-        )}
+  const nerisPath =
+    nerisPoints.length > 1
+      ? `M ${nerisPoints[0].x} ${nerisPoints[0].y} ` +
+        nerisPoints
+          .slice(1)
+          .map((p) => `L ${p.x} ${p.y}`)
+          .join(' ')
+      : '';
 
-        {authScreen === 'LOGIN' && (
-          <form onSubmit={handleLogin} className="p-8 flex-1 flex flex-col justify-center">
-            <h2 className="text-2xl font-black text-stone-800 mb-2">Sveiki sugrįžę!</h2>
-            <p className="text-sm text-stone-500 mb-6">Prisijunkite prie savo kaimynystės</p>
-            {authError && <div className="p-3 mb-4 bg-red-50 text-red-600 text-xs rounded-xl">{authError}</div>}
-            <input
-              type="email"
-              required
-              placeholder="El. paštas"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className="w-full p-4 mb-3 bg-stone-100 rounded-2xl text-sm outline-none focus:ring-2 focus:ring-orange-400"
-            />
-            <input
-              type="password"
-              required
-              placeholder="Slaptažodis"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="w-full p-4 mb-6 bg-stone-100 rounded-2xl text-sm outline-none focus:ring-2 focus:ring-orange-400"
-            />
-            <button type="submit" className="w-full py-4 bg-orange-500 text-white font-bold rounded-2xl shadow-md">
-              Prisijungti
-            </button>
-            <button
-              type="button"
-              onClick={() => setAuthScreen('REGISTER')}
-              className="mt-4 text-xs text-stone-500 text-center"
-            >
-              Neturite paskyros? <span className="text-orange-500 font-bold">Registruotis</span>
-            </button>
-          </form>
-        )}
+  const vingisPos = projectToScreen(54.6825, 25.243);
+  const bernardinePos = projectToScreen(54.6835, 25.296);
 
-        {authScreen === 'REGISTER' && (
-          <form onSubmit={handleRegister} className="p-6 flex-1 overflow-y-auto">
-            <h2 className="text-2xl font-black text-stone-800 mb-1">Registracija</h2>
-            <p className="text-xs text-stone-500 mb-5">Užpildykite profilį, kad kaimynai jus pažintų</p>
-            {authError && <div className="p-3 mb-4 bg-red-50 text-red-600 text-xs rounded-xl">{authError}</div>}
-            <div className="space-y-3">
-              <input
-                type="text"
-                required
-                placeholder="Vardas"
-                value={fullName}
-                onChange={(e) => setFullName(e.target.value)}
-                className="w-full p-3.5 bg-stone-100 rounded-2xl text-sm outline-none"
-              />
-              <input
-                type="email"
-                required
-                placeholder="El. paštas"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="w-full p-3.5 bg-stone-100 rounded-2xl text-sm outline-none"
-              />
-              <input
-                type="password"
-                required
-                minLength={6}
-                placeholder="Slaptažodis (min. 6 simboliai)"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="w-full p-3.5 bg-stone-100 rounded-2xl text-sm outline-none"
-              />
-              <div className="grid grid-cols-2 gap-3">
-                <input
-                  type="number"
-                  placeholder="Amžius"
-                  value={age}
-                  onChange={(e) => setAge(e.target.value)}
-                  className="p-3.5 bg-stone-100 rounded-2xl text-sm outline-none"
-                />
-                <select
-                  value={gender}
-                  onChange={(e) => setGender(e.target.value)}
-                  className="p-3.5 bg-stone-100 rounded-2xl text-sm outline-none"
-                >
-                  <option value="Moteris">Moteris</option>
-                  <option value="Vyras">Vyras</option>
-                </select>
-              </div>
-              <textarea
-                rows={2}
-                placeholder="Trumpai apie save"
-                value={bio}
-                onChange={(e) => setBio(e.target.value)}
-                className="w-full p-3.5 bg-stone-100 rounded-2xl text-sm outline-none"
-              />
-              <div>
-                <p className="text-xs font-bold text-stone-600 mb-2">Pomėgiai:</p>
-                <div className="flex flex-wrap gap-1.5">
-                  {ALL_INTERESTS.map((item) => (
-                    <button
-                      type="button"
-                      key={item}
-                      onClick={() => toggleInterest(item)}
-                      className={`px-3 py-1.5 rounded-full text-xs font-medium transition ${
-                        interests.includes(item)
-                          ? 'bg-orange-500 text-white'
-                          : 'bg-stone-100 text-stone-600'
-                      }`}
-                    >
-                      {item}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-            <button type="submit" className="w-full py-4 mt-6 bg-orange-500 text-white font-bold rounded-2xl shadow-md">
-              Tęsti
-            </button>
-          </form>
-        )}
+  const districtLabels = [
+    { name: 'Naujamiestis', lat: 54.677, lng: 25.271 },
+    { name: 'Senamiestis', lat: 54.6825, lng: 25.288 },
+    { name: 'Žvėrynas', lat: 54.692, lng: 25.259 },
+    { name: 'Užupis', lat: 54.6805, lng: 25.298 },
+    { name: 'Šnipiškės', lat: 54.698, lng: 25.28 }
+  ];
 
-        {authScreen === 'LOCATION' && (
-          <div className="flex-1 flex flex-col items-center justify-center p-8 text-center">
-            <div className="w-20 h-20 rounded-full bg-orange-100 text-orange-500 flex items-center justify-center mb-6 animate-bounce">
-              <Navigation className="w-10 h-10" />
-            </div>
-            <h2 className="text-2xl font-black text-stone-800">Vietovės nustatymas</h2>
-            <p className="text-sm text-stone-500 mt-3 leading-relaxed">
-              Kad parodytume kaimynus ir skelbimus jūsų spinduliu, leiskite programėlei nustatyti jūsų GPS vietą.
-            </p>
-            <button
-              onClick={handleDetectLocation}
-              className="w-full py-4 mt-8 bg-orange-500 text-white font-bold rounded-2xl shadow-lg hover:bg-orange-600 transition"
-            >
-              Nustatyti mano vietą per GPS
-            </button>
-          </div>
-        )}
-      </div>
-    );
-  }
-
-  // ==========================================
-  // 2. FILTRUOTI DUOMENYS PRISIJUNGUSIAM
-  // ==========================================
-  const userLat = Number(profile.lat);
-  const userLng = Number(profile.lng);
-
-  const otherNeighbors = neighbors
-    .filter((n) => n.id !== session.user.id && n.lat && n.lng)
-    .map((n) => ({
-      ...n,
-      distance: getDistanceMeters(userLat, userLng, n.lat, n.lng)
-    }))
-    .filter((n) => n.distance <= maxDistance)
-    .filter((n) => !selectedInterest || n.interests?.includes(selectedInterest))
-    .sort((a, b) => a.distance - b.distance);
-
-  const filteredPosts = posts
-    .filter((p) => p.lat && p.lng)
-    .map((p) => ({
-      ...p,
-      distance: getDistanceMeters(userLat, userLng, p.lat, p.lng)
-    }))
-    .filter((p) => p.distance <= maxDistance)
-    .filter((p) => selectedCategory === 'Visi' || p.category === selectedCategory);
-
-  const currentChatMessages = activeChatUser
-    ? messages.filter(
-        (m) =>
-          (m.sender_id === session.user.id && m.receiver_id === activeChatUser.id) ||
-          (m.sender_id === activeChatUser.id && m.receiver_id === session.user.id)
-      )
-    : [];
-
-  // ==========================================
-  // 3. PAGRINDINĖ APLIKACIJA
-  // ==========================================
   return (
-    <div className="max-w-md mx-auto h-screen bg-stone-50 shadow-2xl flex flex-col relative overflow-hidden">
-      {/* VIRŠUTINĖ JUOSTA */}
-      <header className="bg-white px-4 py-3 flex items-center justify-between border-b border-stone-100 z-20">
-        <div className="flex items-center gap-2">
-          <div className="w-8 h-8 rounded-xl bg-orange-500 flex items-center justify-center text-white">
-            <MapPin className="w-5 h-5" />
-          </div>
-          <span className="font-black text-stone-800 tracking-tight">
-            KAIMYNAS<span className="text-orange-500">.LT</span>
-          </span>
-        </div>
-        <div className="flex items-center gap-2">
+    <div
+      ref={containerRef}
+      onMouseDown={handlePointerDown}
+      onMouseMove={handlePointerMove}
+      onMouseUp={handlePointerUp}
+      onMouseLeave={handlePointerUp}
+      onTouchStart={handlePointerDown}
+      onTouchMove={handlePointerMove}
+      onTouchEnd={handlePointerUp}
+      className="relative w-full h-full bg-[#EFECE6] overflow-hidden select-none cursor-grab active:cursor-grabbing"
+    >
+      <svg
+        width={size.width}
+        height={size.height}
+        className="absolute inset-0 pointer-events-none"
+      >
+        <defs>
+          <pattern id="vilniusGrid" width="56" height="56" patternUnits="userSpaceOnUse">
+            <path
+              d="M 56 0 L 0 0 0 56"
+              fill="none"
+              stroke="#E2DDD3"
+              strokeWidth="1"
+            />
+          </pattern>
+        </defs>
+        <rect width={size.width} height={size.height} fill="url(#vilniusGrid)" />
+
+        <circle
+          cx={vingisPos.x}
+          cy={vingisPos.y}
+          r={Math.max(48, 650 / metersPerPixel)}
+          fill="#DCEAD8"
+          opacity="0.85"
+        />
+        <circle
+          cx={bernardinePos.x}
+          cy={bernardinePos.y}
+          r={Math.max(28, 320 / metersPerPixel)}
+          fill="#DCEAD8"
+          opacity="0.85"
+        />
+
+        {nerisPath && (
+          <path
+            d={nerisPath}
+            fill="none"
+            stroke="#BDD8E8"
+            strokeWidth={Math.max(14, 95 / metersPerPixel)}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        )}
+
+        <circle
+          cx={mePos.x}
+          cy={mePos.y}
+          r={radiusPx}
+          fill="#D95D39"
+          fillOpacity="0.09"
+          stroke="#D95D39"
+          strokeOpacity="0.45"
+          strokeWidth="2"
+          strokeDasharray="6 6"
+        />
+
+        {districtLabels.map((d) => {
+          const pt = projectToScreen(d.lat, d.lng);
+          return (
+            <text
+              key={d.name}
+              x={pt.x}
+              y={pt.y}
+              textAnchor="middle"
+              fill="#78716C"
+              fontSize="11"
+              fontWeight="700"
+              letterSpacing="0.04em"
+            >
+              {d.name.toUpperCase()}
+            </text>
+          );
+        })}
+      </svg>
+
+      {/* Užsiėmimų taškai žemėlapyje su kategorijų spalvomis */}
+      {activities.map((act) => {
+        const pt = projectToScreen(act.lat, act.lng);
+        const isSelected = selectedActivityId === act.id;
+        const catObj = CATEGORIES.find((c) => c.id === act.categoryId) || CATEGORIES[0];
+        return (
           <button
-            onClick={() => setShowNewPost(true)}
-            className="flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-bold bg-orange-500 text-white hover:bg-orange-600 transition"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            Skelbimas
-          </button>
-          <button
-            onClick={() => setShowFilters(!showFilters)}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold transition ${
-              showFilters ? 'bg-orange-500 text-white' : 'bg-orange-50 text-orange-600'
+            key={act.id}
+            type="button"
+            onClick={() => onSelectActivity(act.id)}
+            style={{ left: `${pt.x}px`, top: `${pt.y}px` }}
+            className={`-translate-x-1/2 -translate-y-1/2 absolute transition-transform cursor-pointer ${
+              isSelected ? 'z-30 scale-110' : 'z-10 hover:scale-105'
             }`}
           >
-            <SlidersHorizontal className="w-3.5 h-3.5" />
-            {maxDistance} m
-          </button>
-        </div>
-      </header>
-
-      {/* FILTRAI */}
-      {showFilters && (
-        <div className="bg-white px-4 py-3 border-b border-stone-200 shadow-md z-20 space-y-3">
-          <div>
-            <div className="flex justify-between text-xs font-bold text-stone-700 mb-1">
-              <span>Paieškos spindulys</span>
-              <span className="text-orange-500">{maxDistance} m</span>
-            </div>
-            <input
-              type="range"
-              min="100"
-              max="5000"
-              step="100"
-              value={maxDistance}
-              onChange={(e) => setMaxDistance(Number(e.target.value))}
-              className="w-full accent-orange-500"
-            />
-          </div>
-          <div className="flex gap-1.5 overflow-x-auto pb-1">
-            <button
-              onClick={() => setSelectedInterest('')}
-              className={`px-2.5 py-1 rounded-full text-xs whitespace-nowrap ${
-                !selectedInterest ? 'bg-stone-800 text-white' : 'bg-stone-100 text-stone-600'
+            <div
+              className={`px-2.5 py-1 rounded-full text-[11px] font-bold shadow-md border-2 border-white flex items-center gap-1 whitespace-nowrap text-white ${
+                isSelected
+                  ? 'bg-stone-900 ring-4 ring-orange-500/40'
+                  : catObj.pinBg
               }`}
             >
-              Visi pomėgiai
-            </button>
-            {ALL_INTERESTS.map((int) => (
-              <button
-                key={int}
-                onClick={() => setSelectedInterest(int)}
-                className={`px-2.5 py-1 rounded-full text-xs whitespace-nowrap ${
-                  selectedInterest === int ? 'bg-orange-500 text-white' : 'bg-stone-100 text-stone-600'
-                }`}
-              >
-                {int}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* VISADA MATOMA KATEGORIJŲ JUOSTA */}
-      <div className="bg-white px-4 py-2 border-b border-stone-100 flex gap-2 overflow-x-auto z-20 shrink-0">
-        {CATEGORIES.map((cat) => (
-          <button
-            key={cat}
-            type="button"
-            onClick={() => setSelectedCategory(cat)}
-            className={`px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition ${
-              selectedCategory === cat
-                ? 'bg-orange-500 text-white'
-                : 'bg-stone-100 text-stone-600 hover:bg-stone-200'
-            }`}
-          >
-            {cat}
+              <MapPin className="w-3 h-3 shrink-0" />
+              <span className="max-w-[115px] truncate">
+                {lang === 'lt' ? act.titleLt : act.titleEn}
+              </span>
+            </div>
           </button>
-        ))}
-      </div>
+        );
+      })}
 
-      {/* PAGRINDINIS TURINYS */}
-      <main className="flex-1 min-h-0 overflow-y-auto relative flex flex-col">
-        {/* --- ŽEMĖLAPIS (MANO VIETA + UŽSIĖMIMAI / SKELBIMAI) --- */}
-        {activeTab === 'MAP' && (
-          <div className="flex-1 w-full relative" style={{ minHeight: '360px' }}>
-            <MapContainer
-              center={[userLat, userLng]}
-              zoom={15}
-              zoomControl={false}
-              style={{ height: '100%', width: '100%', minHeight: '360px' }}
-              className="h-full w-full z-10"
-            >
-              <TileLayer
-                attribution="&copy; OpenStreetMap contributors"
-                url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
-              />
-              <RecenterMap lat={userLat} lng={userLng} />
+      {/* Tik jūsų orientacinė žyma AŠ / ME */}
+      <button
+        type="button"
+        onClick={onSelectMe}
+        style={{ left: `${mePos.x}px`, top: `${mePos.y}px` }}
+        className="-translate-x-1/2 -translate-y-1/2 absolute z-20 cursor-pointer group"
+      >
+        <div className="w-11 h-11 rounded-full bg-[#1C1917] text-amber-50 border-3 border-white shadow-lg flex items-center justify-center text-xs font-extrabold tracking-wider group-hover:scale-105 transition">
+          {meLabel}
+        </div>
+      </button>
+    </div>
+  );
+}
 
-              {/* Paieškos spindulio apskritimas */}
-              <Circle
-                center={[userLat, userLng]}
-                radius={maxDistance}
-                pathOptions={{ color: '#F97316', fillColor: '#F97316', fillOpacity: 0.08, weight: 1 }}
-              />
+export default function App() {
+  const [lang, setLang] = useState(() => {
+    if (typeof navigator !== 'undefined' && navigator.language?.toLowerCase().startsWith('en')) {
+      return 'en';
+    }
+    return 'lt';
+  });
 
-              {/* Tik mano (prisijungusio vartotojo) vieta */}
-              <Marker position={[userLat, userLng]} icon={createCustomIcon('#1C1917', 'AŠ')}>
-                <Popup>Jūsų buvimo vieta</Popup>
-              </Marker>
+  const t = UI_TEXT[lang];
 
-              {/* Užsiėmimų / skelbimų taškai */}
-              {filteredPosts.map((p) => (
-                <Marker
-                  key={p.id}
-                  position={[Number(p.lat), Number(p.lng)]}
-                  icon={createCustomIcon('#2563EB', '!')}
-                >
-                  <Popup>
-                    <div className="text-xs">
-                      <span className="font-bold text-orange-600">{p.category}</span>
-                      <p className="font-bold text-stone-800 mt-0.5">{p.title}</p>
-                      <p className="text-stone-600 mt-1">{p.content}</p>
-                      {p.address && <p className="text-[11px] text-orange-600 font-medium mt-1">📍 {p.address}</p>}
-                    </div>
-                  </Popup>
-                </Marker>
-              ))}
-            </MapContainer>
-          </div>
-        )}
+  const [activeTab, setActiveTab] = useState('MAP');
+  const [selectedCategory, setSelectedCategory] = useState('all');
+  const [radiusMeters, setRadiusMeters] = useState(2500);
+  const [showRadiusDrawer, setShowRadiusDrawer] = useState(false);
+  const [showOriginalIds, setShowOriginalIds] = useState({});
 
-        {/* --- SRAUTAS (SKELBIMAI) --- */}
-        {activeTab === 'FEED' && (
-          <div className="p-4 space-y-4">
+  const [profile, setProfile] = useState({
+    name: 'Ieva M.',
+    avatarUrl: null,
+    districtId: 'naujamiestis',
+    privacyStrict: true,
+    interests: ['social', 'active', 'creative'],
+    bioLt: 'Mėgstu rytinę kavą Naujamiestyje, pasivaikščiojimus po parkus ir stalo žaidimus su kaimynais.',
+    bioEn: 'Enjoying morning coffee in Naujamiestis, park walks, and neighborhood board game nights.',
+    lat: 54.6775,
+    lng: 25.2715
+  });
+  const [profileDraft, setProfileDraft] = useState(profile);
+  const photoInputRef = useRef(null);
 
-            {filteredPosts.length === 0 ? (
-              <div className="text-center py-12 text-stone-400 text-sm">
-                Šiame spindulyje kol kas nėra skelbimų. Paspauskite „Skelbimas“ ir būkite pirmas!
+  const [activities, setActivities] = useState(INITIAL_ACTIVITIES);
+  const [joinedIds, setJoinedIds] = useState({});
+  const [selectedActivityId, setSelectedActivityId] = useState('act-1');
+  const [showMeCard, setShowMeCard] = useState(false);
+  const [mapCenter, setMapCenter] = useState({ lat: 54.6775, lng: 25.2715 });
+
+  const [threads, setThreads] = useState(INITIAL_THREADS);
+  const [activeThreadId, setActiveThreadId] = useState(null);
+  const [chatInput, setChatInput] = useState('');
+
+  const [isNewModalOpen, setIsNewModalOpen] = useState(false);
+  const [editingActivityId, setEditingActivityId] = useState(null);
+  const [newPostLang, setNewPostLang] = useState('lt');
+  const [newCategory, setNewCategory] = useState('social');
+  const [newTitle, setNewTitle] = useState('');
+  const [newAddress, setNewAddress] = useState('');
+  const [newStartDate, setNewStartDate] = useState(TODAY_ISO);
+  const [newStartTime, setNewStartTime] = useState('18:30');
+  const [newDurationId, setNewDurationId] = useState('1h');
+  const [newEndDate, setNewEndDate] = useState(TOMORROW_ISO);
+  const [newMaxSpots, setNewMaxSpots] = useState(6);
+  const [newDesc, setNewDesc] = useState('');
+  const [isGeocoding, setIsGeocoding] = useState(false);
+  const [formError, setFormError] = useState('');
+
+  const [toast, setToast] = useState('');
+
+  const notify = (msg) => {
+    setToast(msg);
+    setTimeout(() => {
+      setToast((prev) => (prev === msg ? '' : prev));
+    }, 3200);
+  };
+
+  const enrichedActivities = useMemo(() => {
+    return activities
+      .map((item) => {
+        const distance = calculateDistanceMeters(profile.lat, profile.lng, item.lat, item.lng);
+        const displayLang = showOriginalIds[item.id] ? item.originalLang : lang;
+        const scheduleText = formatScheduleLabel(
+          {
+            startDate: item.startDate,
+            startTime: item.startTime,
+            durationId: item.durationId,
+            endDate: item.endDate
+          },
+          displayLang
+        );
+        return {
+          ...item,
+          distance,
+          displayLang,
+          isShowingOriginal: Boolean(showOriginalIds[item.id]),
+          title: displayLang === 'lt' ? item.titleLt : item.titleEn,
+          description: displayLang === 'lt' ? item.descLt : item.descEn,
+          district: lang === 'lt' ? item.districtLt : item.districtEn,
+          timeLabel: scheduleText
+        };
+      })
+      .sort((a, b) => a.distance - b.distance);
+  }, [activities, profile.lat, profile.lng, lang, showOriginalIds]);
+
+  const filteredActivities = useMemo(() => {
+    return enrichedActivities.filter((item) => {
+      const catMatches = selectedCategory === 'all' || item.categoryId === selectedCategory;
+      const distMatches = item.distance <= radiusMeters;
+      return catMatches && distMatches;
+    });
+  }, [enrichedActivities, selectedCategory, radiusMeters]);
+
+  const selectedActivity = useMemo(
+    () => filteredActivities.find((a) => a.id === selectedActivityId) || null,
+    [filteredActivities, selectedActivityId]
+  );
+
+  const myActivities = useMemo(
+    () => enrichedActivities.filter((a) => a.isMine),
+    [enrichedActivities]
+  );
+
+  const unreadCount = useMemo(
+    () => threads.reduce((acc, th) => acc + (th.unread || 0), 0),
+    [threads]
+  );
+
+  const activeThread = useMemo(
+    () => threads.find((th) => th.id === activeThreadId) || null,
+    [threads, activeThreadId]
+  );
+
+  const getCategoryMeta = (catId) => {
+    return CATEGORIES.find((c) => c.id === catId) || CATEGORIES[0];
+  };
+
+  const getCategoryLabel = (catId) => {
+    const found = getCategoryMeta(catId);
+    return found ? found[lang] : catId;
+  };
+
+  const openCreateModal = () => {
+    setEditingActivityId(null);
+    setFormError('');
+    setNewPostLang(lang);
+    setNewCategory('social');
+    setNewTitle('');
+    setNewAddress('');
+    setNewStartDate(TODAY_ISO);
+    setNewStartTime('18:30');
+    setNewDurationId('1h');
+    setNewEndDate(TOMORROW_ISO);
+    setNewMaxSpots(6);
+    setNewDesc('');
+    setIsNewModalOpen(true);
+  };
+
+  const openEditModal = (act) => {
+    setEditingActivityId(act.id);
+    setFormError('');
+    setNewPostLang(act.originalLang || lang);
+    setNewCategory(act.categoryId);
+    setNewTitle(act.originalLang === 'lt' ? act.titleLt : act.titleEn);
+    setNewAddress(act.address || '');
+    setNewStartDate(act.startDate || TODAY_ISO);
+    setNewStartTime(act.startTime || '18:30');
+    setNewDurationId(act.durationId || '1h');
+    setNewEndDate(act.endDate || addDaysIso(act.startDate || TODAY_ISO, 1));
+    setNewMaxSpots(act.maxSpots || 6);
+    setNewDesc(act.originalLang === 'lt' ? act.descLt : act.descEn);
+    setIsNewModalOpen(true);
+  };
+
+  const handleDeleteActivity = (actId) => {
+    setActivities((prev) => prev.filter((a) => a.id !== actId));
+    if (selectedActivityId === actId) {
+      setSelectedActivityId(null);
+    }
+    notify(t.deletedToast);
+  };
+
+  const toggleOriginalPost = (id) => {
+    setShowOriginalIds((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
+
+  const handleJoinOrMessageActivity = (activity) => {
+    const alreadyJoined = Boolean(joinedIds[activity.id]);
+
+    if (!alreadyJoined) {
+      setJoinedIds((prev) => ({ ...prev, [activity.id]: true }));
+      setActivities((prev) =>
+        prev.map((a) =>
+          a.id === activity.id ? { ...a, attendees: Math.min(a.maxSpots, a.attendees + 1) } : a
+        )
+      );
+    }
+
+    const existing = threads.find((th) => th.activityId === activity.id);
+    if (existing) {
+      setThreads((prev) =>
+        prev.map((th) => (th.id === existing.id ? { ...th, unread: 0 } : th))
+      );
+      setActiveThreadId(existing.id);
+      setActiveTab('MESSAGES');
+      return;
+    }
+
+    const scheduleLt = formatScheduleLabel(activity, 'lt');
+    const scheduleEn = formatScheduleLabel(activity, 'en');
+    const introTextLt = `${UI_TEXT.lt.joinedIntroPrefix} „${activity.titleLt}“ (${scheduleLt}).`;
+    const introTextEn = `${UI_TEXT.en.joinedIntroPrefix} "${activity.titleEn}" (${scheduleEn}).`;
+    const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+    const newThread = {
+      id: `thread-${Date.now()}`,
+      activityId: activity.id,
+      hostName: activity.hostName,
+      hostAvatar: activity.hostAvatar,
+      activityTitleLt: activity.titleLt,
+      activityTitleEn: activity.titleEn,
+      unread: 0,
+      messages: [
+        {
+          id: `msg-${Date.now()}`,
+          sender: 'me',
+          textLt: introTextLt,
+          textEn: introTextEn,
+          time: nowTime
+        },
+        {
+          id: `msg-${Date.now() + 1}`,
+          sender: 'host',
+          textLt: `Labas, ${profile.name}! Puiku, kad prisijungi – susitinkame adresu ${activity.address}.`,
+          textEn: `Hi ${profile.name}! Awesome that you are joining—see you at ${activity.address}.`,
+          time: nowTime
+        }
+      ]
+    };
+
+    setThreads((prev) => [newThread, ...prev]);
+    setActiveThreadId(newThread.id);
+    setActiveTab('MESSAGES');
+  };
+
+  const handleSendMessage = (e, presetText) => {
+    if (e) e.preventDefault();
+    const content = (presetText ?? chatInput).trim();
+    if (!content || !activeThreadId) return;
+
+    const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    setThreads((prev) =>
+      prev.map((th) =>
+        th.id === activeThreadId
+          ? {
+              ...th,
+              messages: [
+                ...th.messages,
+                {
+                  id: `msg-${Date.now()}`,
+                  sender: 'me',
+                  textLt: content,
+                  textEn: content,
+                  time: nowTime
+                }
+              ]
+            }
+          : th
+      )
+    );
+    if (!presetText) {
+      setChatInput('');
+    }
+  };
+
+  const handleSaveActivity = async (e) => {
+    e.preventDefault();
+    if (!newTitle.trim()) {
+      setFormError(lang === 'lt' ? 'Įveskite pavadinimą.' : 'Please enter a title.');
+      return;
+    }
+
+    const districtObj =
+      VILNIUS_DISTRICTS.find((d) => d.id === profile.districtId) || VILNIUS_DISTRICTS[0];
+    const cleanTitle = newTitle.trim();
+    const cleanAddr = newAddress.trim() || 'Vytenio g., Naujamiestis, Vilnius';
+    const cleanDesc =
+      newDesc.trim() ||
+      (newPostLang === 'lt'
+        ? 'Atviras kaimyniškas užsiėmimas Vilniuje – kviečiame prisijungti!'
+        : 'Open neighborhood activity in Vilnius—come join us!');
+    const safeEndDate =
+      newDurationId === 'multiday'
+        ? newEndDate && newEndDate >= newStartDate
+          ? newEndDate
+          : addDaysIso(newStartDate, 1)
+        : newStartDate;
+
+    const initials =
+      profile.name
+        .split(' ')
+        .map((p) => p[0])
+        .join('')
+        .slice(0, 2)
+        .toUpperCase() || 'AŠ';
+
+    if (editingActivityId) {
+      const existingAct = activities.find((a) => a.id === editingActivityId);
+      let coords = {
+        lat: existingAct?.lat ?? profile.lat,
+        lng: existingAct?.lng ?? profile.lng
+      };
+      if (existingAct && existingAct.address !== cleanAddr) {
+        setIsGeocoding(true);
+        coords = await geocodeVilniusAddress(cleanAddr, profile.lat, profile.lng);
+        setIsGeocoding(false);
+      }
+
+      setActivities((prev) =>
+        prev.map((a) =>
+          a.id === editingActivityId
+            ? {
+                ...a,
+                originalLang: newPostLang,
+                categoryId: newCategory,
+                titleLt: cleanTitle,
+                titleEn: cleanTitle,
+                descLt: cleanDesc,
+                descEn: cleanDesc,
+                address: cleanAddr,
+                startDate: newStartDate,
+                startTime: newStartTime,
+                durationId: newDurationId,
+                endDate: safeEndDate,
+                maxSpots: Number(newMaxSpots) || 6,
+                hostName: profile.name,
+                hostAvatar: initials,
+                hostPhoto: profile.avatarUrl,
+                lat: coords.lat,
+                lng: coords.lng
+              }
+            : a
+        )
+      );
+
+      setSelectedActivityId(editingActivityId);
+      setMapCenter({ lat: coords.lat, lng: coords.lng });
+      setEditingActivityId(null);
+      setIsNewModalOpen(false);
+      notify(t.updatedToast);
+      return;
+    }
+
+    setIsGeocoding(true);
+    const coords = await geocodeVilniusAddress(cleanAddr, profile.lat, profile.lng);
+    setIsGeocoding(false);
+
+    const created = {
+      id: `act-${Date.now()}`,
+      originalLang: newPostLang,
+      categoryId: newCategory,
+      titleLt: cleanTitle,
+      titleEn: cleanTitle,
+      descLt: cleanDesc,
+      descEn: cleanDesc,
+      address: cleanAddr,
+      districtLt: districtObj.lt.split(',')[0],
+      districtEn: districtObj.en.split(',')[0],
+      startDate: newStartDate,
+      startTime: newStartTime,
+      durationId: newDurationId,
+      endDate: safeEndDate,
+      hostName: profile.name,
+      hostAvatar: initials,
+      hostPhoto: profile.avatarUrl,
+      attendees: 1,
+      maxSpots: Number(newMaxSpots) || 6,
+      lat: coords.lat,
+      lng: coords.lng,
+      isMine: true
+    };
+
+    setActivities((prev) => [created, ...prev]);
+    setSelectedActivityId(created.id);
+    setShowMeCard(false);
+    setMapCenter({ lat: coords.lat, lng: coords.lng });
+
+    const dist = calculateDistanceMeters(profile.lat, profile.lng, coords.lat, coords.lng);
+    if (dist > radiusMeters) {
+      setRadiusMeters(Math.min(5000, Math.max(dist + 300, radiusMeters)));
+    }
+    if (selectedCategory !== 'all' && selectedCategory !== created.categoryId) {
+      setSelectedCategory('all');
+    }
+
+    setFormError('');
+    setIsNewModalOpen(false);
+    setActiveTab('MAP');
+    notify(t.createdToast);
+  };
+
+  const handleProfilePhotoChange = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        setProfileDraft((prev) => ({ ...prev, avatarUrl: reader.result }));
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleSaveProfile = (e) => {
+    e.preventDefault();
+    const districtObj =
+      VILNIUS_DISTRICTS.find((d) => d.id === profileDraft.districtId) || VILNIUS_DISTRICTS[0];
+    const cleanName = profileDraft.name.trim() || (lang === 'lt' ? 'Kaimynas' : 'Neighbor');
+    const initials =
+      cleanName
+        .split(' ')
+        .map((p) => p[0])
+        .join('')
+        .slice(0, 2)
+        .toUpperCase() || 'AŠ';
+
+    const updated = {
+      ...profileDraft,
+      name: cleanName,
+      lat: districtObj.lat,
+      lng: districtObj.lng
+    };
+    setProfile(updated);
+    setProfileDraft(updated);
+    setActivities((prev) =>
+      prev.map((a) =>
+        a.isMine
+          ? {
+              ...a,
+              hostName: cleanName,
+              hostAvatar: initials,
+              hostPhoto: updated.avatarUrl
+            }
+          : a
+      )
+    );
+    setMapCenter({ lat: districtObj.lat, lng: districtObj.lng });
+    notify(t.profileSaved);
+  };
+
+  const toggleDraftInterest = (catId) => {
+    setProfileDraft((prev) => {
+      const exists = prev.interests.includes(catId);
+      return {
+        ...prev,
+        interests: exists
+          ? prev.interests.filter((id) => id !== catId)
+          : [...prev.interests, catId]
+      };
+    });
+  };
+
+  return (
+    <div className="min-h-screen w-full bg-[#EFECE6] flex justify-center items-center sm:p-4 font-sans text-[#1C1917]">
+      <div className="w-full max-w-md h-screen sm:h-[850px] bg-[#FAF8F5] sm:rounded-[34px] sm:shadow-2xl sm:border sm:border-stone-200/90 flex flex-col overflow-hidden relative">
+        {/* VIRŠUTINĖ ANTRAŠTĖ IR VISADA MATOMOS SPALVOTOS KATEGORIJOS */}
+        <header className="bg-white/95 backdrop-blur-md border-b border-stone-200/80 z-30 shrink-0">
+          <div className="px-4 pt-3.5 pb-2.5 flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <span className="w-2.5 h-2.5 rounded-full bg-[#D95D39]" />
+                <h1 className="text-lg font-extrabold tracking-tight text-[#1C1917]">
+                  KIMO<span className="text-[#D95D39]">.</span>
+                </h1>
+                <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-orange-50 text-[#D95D39] border border-orange-200/70">
+                  Vilnius
+                </span>
               </div>
-            ) : (
-              filteredPosts.map((post) => (
-                <div key={post.id} className="bg-white p-4 rounded-3xl shadow-sm border border-stone-100">
-                  <div className="flex items-center justify-between mb-2">
-                    <div className="flex items-center gap-2.5">
-                      <img
-                        src={post.profiles?.avatar_url}
-                        alt=""
-                        className="w-9 h-9 rounded-full bg-orange-100"
-                      />
-                      <div>
-                        <p className="text-xs font-bold text-stone-800">
-                          {post.profiles?.full_name || 'Kaimynas'}
-                        </p>
-                        <p className="text-[11px] text-stone-400">už {post.distance} m</p>
-                      </div>
-                    </div>
-                    <span className="px-2.5 py-1 bg-orange-50 text-orange-600 text-[11px] font-bold rounded-full">
-                      {post.category}
-                    </span>
-                  </div>
-                  <h3 className="font-bold text-stone-800 text-sm mt-2">{post.title}</h3>
-                  <p className="text-xs text-stone-600 mt-1 leading-relaxed">{post.content}</p>
-                </div>
-              ))
-            )}
-          </div>
-        )}
+              <p className="text-[11px] text-stone-500 truncate mt-0.5">{t.brandSub}</p>
+            </div>
 
-        {/* --- BENDRUOMENĖ (KAIMYNAI) --- */}
-        {activeTab === 'COMMUNITY' && (
-          <div className="p-4 space-y-3">
-            <h2 className="font-black text-stone-800 text-lg">Kaimynai šalia ({otherNeighbors.length})</h2>
-            {otherNeighbors.map((n) => (
-              <div key={n.id} className="bg-white p-4 rounded-3xl shadow-sm border border-stone-100">
-                <div className="flex items-start justify-between">
-                  <div className="flex items-center gap-3">
-                    <img src={n.avatar_url} alt="" className="w-14 h-14 rounded-2xl bg-orange-100" />
-                    <div>
-                      <h3 className="font-bold text-stone-800">
-                        {n.full_name}, {n.age}
-                      </h3>
-                      <p className="text-xs text-orange-500 font-bold">už {n.distance} m nuo jūsų</p>
-                      <p className="text-xs text-stone-500 mt-1">{n.bio}</p>
-                    </div>
-                  </div>
-                </div>
-                <div className="flex flex-wrap gap-1.5 mt-3">
-                  {n.interests?.map((tag) => (
-                    <span key={tag} className="px-2.5 py-1 bg-stone-100 text-stone-600 rounded-full text-[11px]">
-                      {tag}
-                    </span>
-                  ))}
-                </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <div
+                role="group"
+                aria-label="Language switcher"
+                className="flex items-center bg-stone-100 p-0.5 rounded-full border border-stone-200/80"
+              >
                 <button
-                  onClick={() => {
-                    setActiveChatUser(n);
-                    setActiveTab('MESSAGES');
-                  }}
-                  className="w-full mt-3 py-2.5 bg-orange-50 text-orange-600 font-bold text-xs rounded-xl hover:bg-orange-500 hover:text-white transition"
+                  type="button"
+                  onClick={() => setLang('lt')}
+                  className={`px-2 py-1 rounded-full text-[11px] font-bold transition cursor-pointer ${
+                    lang === 'lt'
+                      ? 'bg-[#1C1917] text-white shadow-2xs'
+                      : 'text-stone-600 hover:text-stone-900'
+                  }`}
                 >
-                  Siųsti žinutę
+                  LT
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLang('en')}
+                  className={`px-2 py-1 rounded-full text-[11px] font-bold transition cursor-pointer ${
+                    lang === 'en'
+                      ? 'bg-[#1C1917] text-white shadow-2xs'
+                      : 'text-stone-600 hover:text-stone-900'
+                  }`}
+                >
+                  EN
                 </button>
               </div>
-            ))}
-          </div>
-        )}
 
-        {/* --- ŽINUTĖS --- */}
-        {activeTab === 'MESSAGES' && (
-          <div className="h-full flex flex-col bg-white">
-            {!activeChatUser ? (
-              <div className="p-4 space-y-2">
-                <h2 className="font-black text-stone-800 text-lg mb-3">Pokalbiai su kaimynais</h2>
-                {otherNeighbors.map((n) => (
-                  <button
-                    key={n.id}
-                    onClick={() => setActiveChatUser(n)}
-                    className="w-full p-3 flex items-center justify-between bg-stone-50 hover:bg-orange-50 rounded-2xl transition text-left"
-                  >
-                    <div className="flex items-center gap-3">
-                      <img src={n.avatar_url} alt="" className="w-11 h-11 rounded-full bg-orange-100" />
-                      <div>
-                        <p className="font-bold text-sm text-stone-800">{n.full_name}</p>
-                        <p className="text-xs text-stone-400">Spausti norint susirašyti • {n.distance} m</p>
-                      </div>
-                    </div>
-                    <MessageSquare className="w-4 h-4 text-orange-500" />
-                  </button>
-                ))}
-              </div>
-            ) : (
-              <>
-                <div className="p-3 border-b flex items-center justify-between bg-orange-50/50">
-                  <div className="flex items-center gap-2.5">
-                    <button onClick={() => setActiveChatUser(null)} className="text-xs font-bold text-orange-600 px-2">
-                      ← Atgal
-                    </button>
-                    <img src={activeChatUser.avatar_url} alt="" className="w-8 h-8 rounded-full" />
-                    <span className="font-bold text-sm text-stone-800">{activeChatUser.full_name}</span>
-                  </div>
-                </div>
-                <div className="flex-1 p-4 overflow-y-auto space-y-2.5">
-                  {currentChatMessages.map((m) => {
-                    const isMine = m.sender_id === session.user.id;
-                    return (
-                      <div key={m.id} className={`flex ${isMine ? 'justify-end' : 'justify-start'}`}>
-                        <div
-                          className={`max-w-[75%] px-4 py-2.5 rounded-2xl text-xs leading-relaxed ${
-                            isMine
-                              ? 'bg-orange-500 text-white rounded-br-none'
-                              : 'bg-stone-100 text-stone-800 rounded-bl-none'
-                          }`}
-                        >
-                          {m.content}
-                        </div>
-                      </div>
-                    );
-                  })}
-                  <div ref={chatEndRef} />
-                </div>
-                <form onSubmit={handleSendMessage} className="p-3 border-t flex gap-2">
-                  <input
-                    type="text"
-                    placeholder="Parašykite žinutę kaimynui..."
-                    value={chatText}
-                    onChange={(e) => setChatText(e.target.value)}
-                    className="flex-1 px-4 py-2.5 bg-stone-100 rounded-full text-xs outline-none"
-                  />
-                  <button type="submit" className="p-2.5 bg-orange-500 text-white rounded-full">
-                    <Send className="w-4 h-4" />
-                  </button>
-                </form>
-              </>
-            )}
-          </div>
-        )}
-
-        {/* --- PROFILIS --- */}
-        {activeTab === 'PROFILE' && (
-          <div className="p-6 text-center space-y-4">
-            <img
-              src={profile.avatar_url}
-              alt=""
-              className="w-24 h-24 rounded-3xl mx-auto bg-orange-100 shadow-md"
-            />
-            <div>
-              <h2 className="text-xl font-black text-stone-800">
-                {profile.full_name}, {profile.age}
-              </h2>
-              <p className="text-xs text-stone-500 mt-1">{profile.bio}</p>
-            </div>
-            <div className="flex flex-wrap justify-center gap-1.5">
-              {profile.interests?.map((tag) => (
-                <span
-                  key={tag}
-                  className="px-3 py-1 bg-orange-50 text-orange-600 rounded-full text-xs font-medium"
-                >
-                  {tag}
-                </span>
-              ))}
-            </div>
-            <button
-              onClick={handleDetectLocation}
-              className="w-full py-3 bg-orange-50 text-orange-600 font-bold text-xs rounded-2xl hover:bg-orange-100 transition"
-            >
-              Atnaujinti GPS vietą
-            </button>
-            <button
-              onClick={handleLogout}
-              className="w-full py-3 bg-stone-100 text-stone-700 font-bold text-xs rounded-2xl flex items-center justify-center gap-2 hover:bg-stone-200 transition"
-            >
-              <LogOut className="w-4 h-4" />
-              Atsijungti
-            </button>
-          </div>
-        )}
-      </main>
-
-      {/* NAUJO SKELBIMO MODALAS */}
-      {showNewPost && (
-        <div className="fixed inset-0 bg-black/40 z-50 flex items-end sm:items-center justify-center p-4">
-          <form
-            onSubmit={handleCreatePost}
-            className="w-full max-w-md bg-white rounded-3xl p-5 space-y-3 shadow-2xl"
-          >
-            <div className="flex items-center justify-between">
-              <h3 className="font-black text-stone-800 text-base">Naujas skelbimas</h3>
               <button
                 type="button"
-                onClick={() => setShowNewPost(false)}
-                className="p-1 text-stone-400"
+                onClick={() => setShowRadiusDrawer((prev) => !prev)}
+                className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-bold border transition cursor-pointer ${
+                  showRadiusDrawer
+                    ? 'bg-orange-50 border-[#D95D39] text-[#D95D39]'
+                    : 'bg-white border-stone-200 text-stone-700 hover:bg-stone-50'
+                }`}
               >
-                <X className="w-4 h-4" />
+                <SlidersHorizontal className="w-3.5 h-3.5" />
+                <span>{formatDistance(radiusMeters, lang)}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={openCreateModal}
+                className="px-3 py-1.5 rounded-full bg-[#D95D39] hover:bg-[#c24d2b] active:scale-[0.98] text-white text-xs font-bold shadow-xs transition cursor-pointer"
+              >
+                {t.addPost}
               </button>
             </div>
-            <select
-              value={postCategory}
-              onChange={(e) => setPostCategory(e.target.value)}
-              className="w-full p-3 bg-stone-100 rounded-2xl text-xs outline-none"
-            >
-              {POST_CATEGORIES.map((cat) => (
-                <option key={cat} value={cat}>
-                  {cat}
-                </option>
-              ))}
-            </select>
-            <input
-              type="text"
-              required
-              placeholder="Pavadinimas (pvz., Padėsiu palaistyti augalus)"
-              value={postTitle}
-              onChange={(e) => setPostTitle(e.target.value)}
-              className="w-full p-3 bg-stone-100 rounded-2xl text-xs outline-none"
-            />
-            <textarea
-              rows={3}
-              placeholder="Aprašymas kaimynams..."
-              value={postContent}
-              onChange={(e) => setPostContent(e.target.value)}
-              className="w-full p-3 bg-stone-100 rounded-2xl text-xs outline-none"
-            />
-            <input
-              type="text"
-              placeholder="Užsiėmimo adresas (pvz., Vytenio g., Vilnius)"
-              value={postAddress}
-              onChange={(e) => setPostAddress(e.target.value)}
-              className="w-full p-3 bg-stone-100 rounded-2xl text-xs outline-none"
-              />
-            <button
-              type="submit"
-              className="w-full py-3.5 bg-orange-500 text-white font-bold rounded-2xl text-xs shadow-md"
-            >
-              Paskelbti
-            </button>
-          </form>
-        </div>
-      )}
+          </div>
 
-      {/* APATINĖ NAVIGACIJA */}
-      <nav className="bg-white border-t border-stone-100 px-2 py-2 flex justify-around items-center z-20">
-        {[
-          { id: 'MAP', label: 'Žemėlapis' },
-          { id: 'FEED', label: 'Skelbimai' },
-          { id: 'COMMUNITY', label: 'Kaimynai' },
-          { id: 'MESSAGES', label: 'Žinutės' },
-          { id: 'PROFILE', label: 'Profilis' }
-        ].map((tab) => (
+          {showRadiusDrawer && (
+            <div className="px-4 py-3 bg-[#FAF8F5] border-t border-stone-200/70 space-y-2">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-bold text-stone-700">{t.radiusLabel}</span>
+                <span className="font-extrabold text-[#D95D39]">
+                  {formatDistance(radiusMeters, lang)}
+                </span>
+              </div>
+              <input
+                type="range"
+                min={300}
+                max={5000}
+                step={100}
+                value={radiusMeters}
+                onChange={(e) => setRadiusMeters(Number(e.target.value))}
+                className="w-full accent-[#D95D39] cursor-pointer"
+              />
+              <div className="flex items-start gap-1.5 text-[11px] text-stone-500">
+                <ShieldCheck className="w-3.5 h-3.5 text-[#2D6A4F] shrink-0 mt-0.5" />
+                <span>{t.privacyNote}</span>
+              </div>
+            </div>
+          )}
+
+          {/* Visada matoma horizontali kategorijų juosta su skirtingomis spalvomis */}
+          <div className="px-3 py-2 border-t border-stone-100 bg-white flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+            {CATEGORIES.map((cat) => {
+              const isActive = selectedCategory === cat.id;
+              return (
+                <button
+                  key={cat.id}
+                  type="button"
+                  onClick={() => setSelectedCategory(cat.id)}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap border transition cursor-pointer ${
+                    isActive ? cat.pillActive : cat.pillIdle
+                  }`}
+                >
+                  <span
+                    className={`w-2 h-2 rounded-full ${
+                      isActive ? 'bg-white' : cat.dot
+                    }`}
+                  />
+                  <span>{cat[lang]}</span>
+                </button>
+              );
+            })}
+          </div>
+        </header>
+
+        {/* PRANEŠIMŲ JUOSTA (TOAST) */}
+        {toast && (
+          <div className="absolute top-32 left-4 right-4 z-40 bg-[#1C1917] text-amber-50 text-xs font-semibold px-4 py-2.5 rounded-2xl shadow-lg flex items-center justify-between gap-2">
+            <span>{toast}</span>
+            <button
+              type="button"
+              onClick={() => setToast('')}
+              className="text-stone-400 hover:text-white cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+
+        {/* PAGRINDINĖ TURINIO ERDVĖ */}
+        <main className="flex-1 relative overflow-hidden flex flex-col">
+          {/* 1. ŽEMĖLAPIS */}
+          {activeTab === 'MAP' && (
+            <div className="relative flex-1 w-full h-full">
+              <VilniusInteractiveMap
+                lang={lang}
+                meLabel={t.mePinLabel}
+                meLat={profile.lat}
+                meLng={profile.lng}
+                radiusMeters={radiusMeters}
+                activities={filteredActivities}
+                selectedActivityId={selectedActivityId}
+                onSelectActivity={(id) => {
+                  setSelectedActivityId(id);
+                  setShowMeCard(false);
+                }}
+                onSelectMe={() => {
+                  setSelectedActivityId(null);
+                  setShowMeCard(true);
+                }}
+                centerCoords={mapCenter}
+              />
+
+              <button
+                type="button"
+                onClick={() => {
+                  setMapCenter({ lat: profile.lat, lng: profile.lng });
+                  setShowMeCard(true);
+                  setSelectedActivityId(null);
+                }}
+                className="absolute top-3 right-3 z-20 inline-flex items-center gap-1.5 px-3 py-2 rounded-full bg-white/95 backdrop-blur-xs text-[#1C1917] text-xs font-bold shadow-md border border-stone-200 hover:bg-stone-50 cursor-pointer"
+              >
+                <LocateFixed className="w-3.5 h-3.5 text-[#D95D39]" />
+                <span>{t.centerOnMe}</span>
+              </button>
+
+              {showMeCard && !selectedActivity && (
+                <div className="absolute bottom-3 left-3 right-3 z-30 bg-white/98 backdrop-blur-md rounded-3xl p-4 shadow-xl border border-stone-200/90">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-[#1C1917] text-amber-50">
+                        {t.mePinLabel}
+                      </span>
+                      <h3 className="text-sm font-extrabold text-[#1C1917]">{t.meCardTitle}</h3>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setShowMeCard(false)}
+                      className="p-1 text-stone-400 hover:text-stone-700 cursor-pointer"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                  <p className="text-xs text-stone-600 mt-1.5">
+                    {VILNIUS_DISTRICTS.find((d) => d.id === profile.districtId)?.[lang]} •{' '}
+                    {t.radiusLabel}: <strong>{formatDistance(radiusMeters, lang)}</strong>
+                  </p>
+                  <p className="text-[11px] text-[#2D6A4F] font-medium mt-1 flex items-center gap-1">
+                    <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                    <span>{t.meCardHint}</span>
+                  </p>
+                </div>
+              )}
+
+              {selectedActivity && (() => {
+                const catMeta = getCategoryMeta(selectedActivity.categoryId);
+                return (
+                  <div className="absolute bottom-3 left-3 right-3 z-30 bg-white/98 backdrop-blur-md rounded-3xl p-4 shadow-xl border border-stone-200/90">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span
+                          className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${catMeta.badge}`}
+                        >
+                          {getCategoryLabel(selectedActivity.categoryId)}
+                        </span>
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-stone-100 text-stone-700">
+                          <Clock className="w-3 h-3 text-[#D95D39]" />
+                          {selectedActivity.timeLabel}
+                        </span>
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase bg-stone-900 text-amber-50">
+                          {selectedActivity.originalLang}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedActivityId(null)}
+                        aria-label="Close preview"
+                        className="p-1 rounded-full text-stone-400 hover:text-stone-700 cursor-pointer"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+
+                    <h3 className="text-base font-extrabold text-[#1C1917] mt-1.5 leading-snug">
+                      {selectedActivity.title}
+                    </h3>
+
+                    {/* Paskelbusio žmogaus vardas ir nuotrauka */}
+                    <div className="flex items-center gap-2 mt-1.5">
+                      {selectedActivity.hostPhoto ? (
+                        <img
+                          src={selectedActivity.hostPhoto}
+                          alt={selectedActivity.hostName}
+                          className="w-5 h-5 rounded-full object-cover border border-stone-200 shrink-0"
+                        />
+                      ) : (
+                        <div className="w-5 h-5 rounded-full bg-orange-100 text-[#D95D39] font-extrabold text-[9px] flex items-center justify-center shrink-0">
+                          {selectedActivity.hostAvatar}
+                        </div>
+                      )}
+                      <span className="text-xs font-semibold text-stone-700 truncate">
+                        {t.hostedBy}: <strong className="text-[#1C1917]">{selectedActivity.hostName}</strong>
+                      </span>
+                    </div>
+
+                    <p className="text-xs font-medium text-[#D95D39] mt-1 flex items-center gap-1">
+                      <MapPin className="w-3.5 h-3.5 text-[#D95D39] shrink-0" />
+                      <span className="truncate">
+                        {selectedActivity.address} • {formatDistance(selectedActivity.distance, lang)}{' '}
+                        {t.away}
+                      </span>
+                    </p>
+
+                    <div className="mt-3 pt-2.5 border-t border-stone-100 flex items-center justify-between gap-2">
+                      <div className="text-xs text-stone-600 flex items-center gap-1.5">
+                        <Users className="w-3.5 h-3.5 text-stone-400" />
+                        <span>
+                          <strong className="text-[#1C1917]">
+                            {selectedActivity.attendees}/{selectedActivity.maxSpots}
+                          </strong>{' '}
+                          {t.goingCount}
+                        </span>
+                      </div>
+
+                      {selectedActivity.isMine ? (
+                        <button
+                          type="button"
+                          onClick={() => openEditModal(selectedActivity)}
+                          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-2xl bg-[#1C1917] hover:bg-stone-800 text-white text-xs font-bold shadow-xs transition cursor-pointer"
+                        >
+                          <Edit3 className="w-3.5 h-3.5" />
+                          <span>{t.editActivityBtn}</span>
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => handleJoinOrMessageActivity(selectedActivity)}
+                          className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-2xl text-white text-xs font-bold shadow-xs transition cursor-pointer ${
+                            joinedIds[selectedActivity.id]
+                              ? 'bg-[#2D6A4F] hover:bg-[#24553f]'
+                              : 'bg-[#D95D39] hover:bg-[#c24d2b]'
+                          }`}
+                        >
+                          <MessageCircle className="w-3.5 h-3.5" />
+                          <span>
+                            {joinedIds[selectedActivity.id] ? t.openChat : t.joinActivity}
+                          </span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })()}
+            </div>
+          )}
+
+          {/* 2. SRAUTAS */}
+          {activeTab === 'FEED' && (
+            <div className="flex-1 overflow-y-auto p-3.5 space-y-3">
+              {filteredActivities.length === 0 ? (
+                <div className="bg-white rounded-3xl p-8 text-center border border-stone-200/80 space-y-3 mt-4">
+                  <p className="text-xs sm:text-sm text-stone-500">{t.emptyFeed}</p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedCategory('all');
+                      setRadiusMeters(5000);
+                    }}
+                    className="px-4 py-2 rounded-full bg-[#1C1917] text-white text-xs font-bold cursor-pointer"
+                  >
+                    {t.resetFilters}
+                  </button>
+                </div>
+              ) : (
+                filteredActivities.map((item) => {
+                  const hasTranslationDiff = item.originalLang !== lang;
+                  const catMeta = getCategoryMeta(item.categoryId);
+                  return (
+                    <article
+                      key={item.id}
+                      className="bg-white rounded-3xl p-4 border border-stone-200/80 shadow-2xs space-y-2.5"
+                    >
+                      {/* Autoriaus vardas, avataras / nuotrauka ir kategorija */}
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          {item.hostPhoto ? (
+                            <img
+                              src={item.hostPhoto}
+                              alt={item.hostName}
+                              className="w-9 h-9 rounded-full object-cover border border-stone-200 shrink-0"
+                            />
+                          ) : (
+                            <div className="w-9 h-9 rounded-full bg-orange-100 text-[#D95D39] font-extrabold text-xs flex items-center justify-center shrink-0">
+                              {item.hostAvatar}
+                            </div>
+                          )}
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5">
+                              <p className="text-xs font-extrabold text-[#1C1917] truncate">
+                                {item.hostName}
+                              </p>
+                              {item.isMine && (
+                                <span className="px-1.5 py-0.2 rounded-md bg-stone-900 text-white text-[9px] font-bold">
+                                  {t.youBadge}
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-[11px] text-stone-500 truncate">
+                              {item.district} • {formatDistance(item.distance, lang)} {t.away}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase bg-stone-100 text-stone-700 border border-stone-200/80">
+                            {item.originalLang}
+                          </span>
+                          <span
+                            className={`px-2.5 py-1 rounded-full text-[11px] font-bold border ${catMeta.badge}`}
+                          >
+                            {getCategoryLabel(item.categoryId)}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div>
+                        <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#FAF8F5] text-stone-700 border border-stone-200/70">
+                            <Clock className="w-3 h-3 text-[#D95D39]" />
+                            {item.timeLabel}
+                          </span>
+
+                          {hasTranslationDiff && (
+                            <button
+                              type="button"
+                              onClick={() => toggleOriginalPost(item.id)}
+                              className="inline-flex items-center gap-1 text-[11px] font-bold text-[#2D6A4F] hover:underline cursor-pointer"
+                            >
+                              <Languages className="w-3 h-3" />
+                              <span>
+                                {item.isShowingOriginal ? t.showTranslated : t.showOriginal}
+                              </span>
+                            </button>
+                          )}
+                        </div>
+
+                        <h3 className="text-base font-extrabold text-[#1C1917] leading-snug">
+                          {item.title}
+                        </h3>
+                        <p className="text-xs font-medium text-[#D95D39] mt-1 flex items-center gap-1">
+                          <MapPin className="w-3.5 h-3.5 text-[#D95D39] shrink-0" />
+                          <span>{item.address}</span>
+                        </p>
+                        <p className="text-xs text-stone-600 mt-1.5 leading-relaxed">
+                          {item.description}
+                        </p>
+                      </div>
+
+                      <div className="pt-2.5 border-t border-stone-100 flex items-center justify-between gap-2">
+                        <div className="inline-flex items-center gap-1.5 text-xs text-stone-600">
+                          <Users className="w-3.5 h-3.5 text-stone-400" />
+                          <span>
+                            <strong className="text-[#1C1917]">
+                              {item.attendees}/{item.maxSpots}
+                            </strong>{' '}
+                            {t.goingCount}
+                          </span>
+                        </div>
+
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedActivityId(item.id);
+                              setShowMeCard(false);
+                              setMapCenter({ lat: item.lat, lng: item.lng });
+                              setActiveTab('MAP');
+                            }}
+                            className="px-3 py-1.5 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 text-xs font-bold transition cursor-pointer"
+                          >
+                            {t.navMap}
+                          </button>
+
+                          {item.isMine ? (
+                            <button
+                              type="button"
+                              onClick={() => openEditModal(item)}
+                              className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-xl bg-[#1C1917] hover:bg-stone-800 text-white text-xs font-bold transition cursor-pointer"
+                            >
+                              <Edit3 className="w-3.5 h-3.5" />
+                              <span>{t.editActivityBtn}</span>
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => handleJoinOrMessageActivity(item)}
+                              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-white text-xs font-bold transition cursor-pointer ${
+                                joinedIds[item.id]
+                                  ? 'bg-[#2D6A4F] hover:bg-[#24553f]'
+                                  : 'bg-[#D95D39] hover:bg-[#c24d2b]'
+                              }`}
+                            >
+                              <MessageCircle className="w-3.5 h-3.5" />
+                              <span>{joinedIds[item.id] ? t.openChat : t.joinActivity}</span>
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </article>
+                  );
+                })
+              )}
+            </div>
+          )}
+
+          {/* 3. ŽINUTĖS */}
+          {activeTab === 'MESSAGES' && (
+            <div className="flex-1 flex flex-col overflow-hidden">
+              {!activeThread ? (
+                <div className="flex-1 overflow-y-auto p-3.5 space-y-2.5">
+                  <div className="px-1">
+                    <h2 className="text-sm font-extrabold text-[#1C1917]">{t.messagesTitle}</h2>
+                    <p className="text-xs text-stone-500">{t.messagesSub}</p>
+                  </div>
+
+                  {threads.length === 0 ? (
+                    <div className="bg-white rounded-3xl p-8 text-center border border-stone-200/80 text-xs text-stone-500 mt-4">
+                      {t.noMessages}
+                    </div>
+                  ) : (
+                    threads.map((th) => {
+                      const lastMsg = th.messages[th.messages.length - 1];
+                      const lastText = lastMsg
+                        ? lang === 'lt'
+                          ? lastMsg.textLt
+                          : lastMsg.textEn
+                        : '';
+                      return (
+                        <button
+                          key={th.id}
+                          type="button"
+                          onClick={() => {
+                            setActiveThreadId(th.id);
+                            setThreads((prev) =>
+                              prev.map((item) =>
+                                item.id === th.id ? { ...item, unread: 0 } : item
+                              )
+                            );
+                          }}
+                          className="w-full text-left bg-white hover:bg-stone-50/90 rounded-3xl p-3.5 border border-stone-200/80 flex items-center gap-3 transition cursor-pointer"
+                        >
+                          <div className="w-11 h-11 rounded-full bg-orange-100 text-[#D95D39] font-extrabold text-sm flex items-center justify-center shrink-0">
+                            {th.hostAvatar}
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center justify-between gap-2">
+                              <p className="text-xs font-extrabold text-[#1C1917] truncate">
+                                {th.hostName}
+                              </p>
+                              <span className="text-[10px] text-stone-400 shrink-0">
+                                {lastMsg?.time}
+                              </span>
+                            </div>
+                            <p className="text-[11px] font-semibold text-[#D95D39] truncate">
+                              {lang === 'lt' ? th.activityTitleLt : th.activityTitleEn}
+                            </p>
+                            <p className="text-xs text-stone-500 truncate mt-0.5">{lastText}</p>
+                          </div>
+                          {th.unread > 0 && (
+                            <span className="w-5 h-5 rounded-full bg-[#D95D39] text-white text-[10px] font-bold flex items-center justify-center shrink-0">
+                              {th.unread}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
+              ) : (
+                <div className="flex-1 flex flex-col overflow-hidden bg-white">
+                  <div className="px-4 py-3 border-b border-stone-200/80 flex items-center justify-between gap-2 bg-[#FAF8F5]">
+                    <div className="min-w-0">
+                      <button
+                        type="button"
+                        onClick={() => setActiveThreadId(null)}
+                        className="text-[11px] font-bold text-[#D95D39] hover:underline cursor-pointer"
+                      >
+                        ← {t.backToThreads}
+                      </button>
+                      <h3 className="text-sm font-extrabold text-[#1C1917] truncate">
+                        {activeThread.hostName} •{' '}
+                        <span className="font-semibold text-stone-600">
+                          {lang === 'lt'
+                            ? activeThread.activityTitleLt
+                            : activeThread.activityTitleEn}
+                        </span>
+                      </h3>
+                    </div>
+                  </div>
+
+                  <div className="flex-1 overflow-y-auto p-4 space-y-2.5 bg-[#FAF8F5]/60">
+                    {activeThread.messages.map((m) => {
+                      const isMe = m.sender === 'me';
+                      return (
+                        <div
+                          key={m.id}
+                          className={`flex flex-col max-w-[82%] ${
+                            isMe ? 'ml-auto items-end' : 'mr-auto items-start'
+                          }`}
+                        >
+                          <div
+                            className={`px-3.5 py-2.5 rounded-2xl text-xs leading-relaxed ${
+                              isMe
+                                ? 'bg-[#1C1917] text-amber-50 rounded-br-xs'
+                                : 'bg-white text-stone-800 border border-stone-200 rounded-bl-xs'
+                            }`}
+                          >
+                            {lang === 'lt' ? m.textLt : m.textEn}
+                          </div>
+                          <span className="text-[10px] text-stone-400 mt-1 px-1">{m.time}</span>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  <div className="px-3 py-2 border-t border-stone-100 bg-white flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                    {t.quickReplies.map((qr) => (
+                      <button
+                        key={qr}
+                        type="button"
+                        onClick={() => handleSendMessage(null, qr)}
+                        className="px-2.5 py-1 rounded-full bg-stone-100 hover:bg-orange-50 hover:text-[#D95D39] text-[11px] font-semibold text-stone-600 whitespace-nowrap transition cursor-pointer"
+                      >
+                        {qr}
+                      </button>
+                    ))}
+                  </div>
+
+                  <form
+                    onSubmit={(e) => handleSendMessage(e)}
+                    className="p-3 border-t border-stone-200/80 bg-white flex items-center gap-2"
+                  >
+                    <input
+                      type="text"
+                      value={chatInput}
+                      onChange={(e) => setChatInput(e.target.value)}
+                      placeholder={t.typeMessage}
+                      className="flex-1 px-3.5 py-2.5 rounded-2xl bg-stone-100 text-xs text-[#1C1917] placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-[#D95D39]/30"
+                    />
+                    <button
+                      type="submit"
+                      className="p-2.5 rounded-2xl bg-[#D95D39] hover:bg-[#c24d2b] text-white transition cursor-pointer"
+                    >
+                      <Send className="w-4 h-4" />
+                    </button>
+                  </form>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* 4. PROFILIS */}
+          {activeTab === 'PROFILE' && (
+            <div className="flex-1 overflow-y-auto p-3.5 space-y-3.5">
+              {/* Profilio kortelė su nuotraukos įkėlimu */}
+              <div className="bg-white rounded-3xl p-4 border border-stone-200/80 shadow-2xs flex items-center gap-3.5">
+                <div className="relative shrink-0">
+                  {profileDraft.avatarUrl ? (
+                    <img
+                      src={profileDraft.avatarUrl}
+                      alt={profile.name}
+                      className="w-16 h-16 rounded-2xl object-cover border-2 border-orange-200"
+                    />
+                  ) : (
+                    <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-[#D95D39] to-orange-600 text-white font-extrabold text-lg flex items-center justify-center">
+                      {profile.name
+                        .split(' ')
+                        .map((n) => n[0])
+                        .join('')
+                        .slice(0, 2)
+                        .toUpperCase()}
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => photoInputRef.current?.click()}
+                    aria-label={t.uploadPhotoBtn}
+                    className="absolute -bottom-1.5 -right-1.5 w-7 h-7 rounded-full bg-[#1C1917] text-white border-2 border-white flex items-center justify-center shadow-md hover:scale-105 transition cursor-pointer"
+                  >
+                    <Camera className="w-3.5 h-3.5" />
+                  </button>
+                  <input
+                    ref={photoInputRef}
+                    type="file"
+                    accept="image/*"
+                    onChange={handleProfilePhotoChange}
+                    className="hidden"
+                  />
+                </div>
+
+                <div className="min-w-0 flex-1">
+                  <h2 className="text-base font-extrabold text-[#1C1917] truncate">
+                    {profile.name}
+                  </h2>
+                  <p className="text-xs text-[#D95D39] font-semibold truncate">
+                    📍 {VILNIUS_DISTRICTS.find((d) => d.id === profile.districtId)?.[lang]}
+                  </p>
+                  <div className="flex items-center gap-2 mt-1.5">
+                    <button
+                      type="button"
+                      onClick={() => photoInputRef.current?.click()}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-orange-50 hover:bg-orange-100 text-[#D95D39] text-[11px] font-bold transition cursor-pointer"
+                    >
+                      <Camera className="w-3 h-3" />
+                      <span>{t.uploadPhotoBtn}</span>
+                    </button>
+                    {profileDraft.avatarUrl && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setProfileDraft((prev) => ({ ...prev, avatarUrl: null }))
+                        }
+                        className="px-2 py-1 rounded-full bg-stone-100 hover:bg-stone-200 text-stone-600 text-[11px] font-semibold cursor-pointer"
+                      >
+                        {t.removePhotoBtn}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              <div className="bg-white rounded-3xl p-4 border border-stone-200/80 shadow-2xs space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-[#1C1917]">{t.languageSetting}</span>
+                  <div className="flex items-center bg-stone-100 p-1 rounded-full">
+                    <button
+                      type="button"
+                      onClick={() => setLang('lt')}
+                      className={`px-3 py-1 rounded-full text-xs font-bold transition cursor-pointer ${
+                        lang === 'lt' ? 'bg-[#1C1917] text-white' : 'text-stone-600'
+                      }`}
+                    >
+                      Lietuvių (LT)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setLang('en')}
+                      className={`px-3 py-1 rounded-full text-xs font-bold transition cursor-pointer ${
+                        lang === 'en' ? 'bg-[#1C1917] text-white' : 'text-stone-600'
+                      }`}
+                    >
+                      English (EN)
+                    </button>
+                  </div>
+                </div>
+
+                <div className="pt-2.5 border-t border-stone-100 flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-[#1C1917] flex items-center gap-1.5">
+                      <ShieldCheck className="w-3.5 h-3.5 text-[#2D6A4F]" />
+                      <span>{t.privacySettingTitle}</span>
+                    </p>
+                    <p className="text-[11px] text-stone-500 mt-0.5">{t.privacySettingDesc}</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setProfileDraft((prev) => ({
+                        ...prev,
+                        privacyStrict: !prev.privacyStrict
+                      }))
+                    }
+                    className={`p-2 rounded-full transition cursor-pointer ${
+                      profileDraft.privacyStrict
+                        ? 'bg-[#2D6A4F] text-white'
+                        : 'bg-stone-200 text-stone-600'
+                    }`}
+                  >
+                    {profileDraft.privacyStrict ? (
+                      <EyeOff className="w-4 h-4" />
+                    ) : (
+                      <Eye className="w-4 h-4" />
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              <form
+                onSubmit={handleSaveProfile}
+                className="bg-white rounded-3xl p-4 border border-stone-200/80 shadow-2xs space-y-3"
+              >
+                <div>
+                  <label className="block text-[11px] font-bold text-stone-600 mb-1">
+                    {t.fieldName}
+                  </label>
+                  <input
+                    type="text"
+                    value={profileDraft.name}
+                    onChange={(e) =>
+                      setProfileDraft((prev) => ({ ...prev, name: e.target.value }))
+                    }
+                    className="w-full px-3.5 py-2.5 rounded-2xl bg-stone-100 text-xs font-semibold text-[#1C1917] outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-stone-600 mb-1">
+                    {t.fieldDistrict}
+                  </label>
+                  <select
+                    value={profileDraft.districtId}
+                    onChange={(e) =>
+                      setProfileDraft((prev) => ({ ...prev, districtId: e.target.value }))
+                    }
+                    className="w-full px-3.5 py-2.5 rounded-2xl bg-stone-100 text-xs font-semibold text-[#1C1917] outline-none"
+                  >
+                    {VILNIUS_DISTRICTS.map((d) => (
+                      <option key={d.id} value={d.id}>
+                        {d[lang]}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-stone-600 mb-1.5">
+                    {t.fieldInterests}
+                  </label>
+                  <div className="flex flex-wrap gap-1.5">
+                    {CATEGORIES.filter((c) => c.id !== 'all').map((cat) => {
+                      const active = profileDraft.interests.includes(cat.id);
+                      return (
+                        <button
+                          key={cat.id}
+                          type="button"
+                          onClick={() => toggleDraftInterest(cat.id)}
+                          className={`px-2.5 py-1 rounded-full text-[11px] font-bold border transition cursor-pointer ${
+                            active ? cat.pillActive : cat.pillIdle
+                          }`}
+                        >
+                          {cat[lang]}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-stone-600 mb-1">
+                    {t.fieldBio}
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={lang === 'lt' ? profileDraft.bioLt : profileDraft.bioEn}
+                    onChange={(e) =>
+                      setProfileDraft((prev) =>
+                        lang === 'lt'
+                          ? { ...prev, bioLt: e.target.value }
+                          : { ...prev, bioEn: e.target.value }
+                      )
+                    }
+                    className="w-full px-3.5 py-2.5 rounded-2xl bg-stone-100 text-xs text-[#1C1917] outline-none resize-none"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  className="w-full py-2.5 rounded-2xl bg-[#1C1917] hover:bg-stone-800 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 transition cursor-pointer"
+                >
+                  <Check className="w-3.5 h-3.5" />
+                  <span>{t.saveProfile}</span>
+                </button>
+              </form>
+
+              {/* Mano sukurti užsiėmimai su Redagavimo ir Ištrynimo mygtukais */}
+              <div className="bg-white rounded-3xl p-4 border border-stone-200/80 shadow-2xs space-y-2.5">
+                <div className="flex items-center gap-1.5 text-xs font-extrabold text-[#1C1917]">
+                  <Sparkles className="w-3.5 h-3.5 text-[#D95D39]" />
+                  <span>{t.myActivitiesTitle}</span>
+                </div>
+                {myActivities.length === 0 ? (
+                  <p className="text-xs text-stone-500">{t.noMyActivities}</p>
+                ) : (
+                  <div className="space-y-2">
+                    {myActivities.map((act) => {
+                      const catMeta = getCategoryMeta(act.categoryId);
+                      return (
+                        <div
+                          key={act.id}
+                          className="p-3 rounded-2xl bg-[#FAF8F5] border border-stone-200/70 space-y-2"
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <span
+                                className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold border mb-1 ${catMeta.badge}`}
+                              >
+                                {getCategoryLabel(act.categoryId)}
+                              </span>
+                              <p className="text-xs font-bold text-[#1C1917] truncate">
+                                {act.title}
+                              </p>
+                              <p className="text-[11px] text-stone-500 mt-0.5">
+                                🕒 {act.timeLabel}
+                              </p>
+                              <p className="text-[11px] text-[#D95D39] truncate">
+                                📍 {act.address}
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center justify-end gap-1.5 pt-1 border-t border-stone-200/60">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSelectedActivityId(act.id);
+                                setMapCenter({ lat: act.lat, lng: act.lng });
+                                setActiveTab('MAP');
+                              }}
+                              className="px-2.5 py-1 rounded-xl bg-white border border-stone-200 text-[11px] font-bold text-stone-700 cursor-pointer"
+                            >
+                              {t.navMap}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => openEditModal(act)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-[#1C1917] text-white text-[11px] font-bold cursor-pointer"
+                            >
+                              <Edit3 className="w-3 h-3" />
+                              <span>{t.editActivityBtn}</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteActivity(act.id)}
+                              aria-label={t.deleteActivityBtn}
+                              className="p-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+        </main>
+
+        {/* APATINIS NAVIGACIJOS MENIU */}
+        <nav
+          aria-label="Primary bottom navigation"
+          className="bg-white/95 backdrop-blur-md border-t border-stone-200/80 px-2 py-2 grid grid-cols-4 gap-1 z-30 shrink-0"
+        >
           <button
-            key={tab.id}
-            onClick={() => setActiveTab(tab.id)}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition ${
-              activeTab === tab.id ? 'bg-orange-500 text-white' : 'text-stone-500'
+            type="button"
+            onClick={() => setActiveTab('MAP')}
+            className={`flex flex-col items-center justify-center py-1.5 rounded-2xl text-[11px] font-bold transition cursor-pointer ${
+              activeTab === 'MAP'
+                ? 'bg-orange-50 text-[#D95D39]'
+                : 'text-stone-500 hover:text-stone-800'
             }`}
           >
-            {tab.label}
+            <Compass className="w-5 h-5 mb-0.5" />
+            <span>{t.navMap}</span>
           </button>
-        ))}
-      </nav>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('FEED')}
+            className={`flex flex-col items-center justify-center py-1.5 rounded-2xl text-[11px] font-bold transition cursor-pointer ${
+              activeTab === 'FEED'
+                ? 'bg-orange-50 text-[#D95D39]'
+                : 'text-stone-500 hover:text-stone-800'
+            }`}
+          >
+            <LayoutList className="w-5 h-5 mb-0.5" />
+            <span>{t.navFeed}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('MESSAGES')}
+            className={`relative flex flex-col items-center justify-center py-1.5 rounded-2xl text-[11px] font-bold transition cursor-pointer ${
+              activeTab === 'MESSAGES'
+                ? 'bg-orange-50 text-[#D95D39]'
+                : 'text-stone-500 hover:text-stone-800'
+            }`}
+          >
+            <MessageCircle className="w-5 h-5 mb-0.5" />
+            <span>{t.navMessages}</span>
+            {unreadCount > 0 && (
+              <span className="absolute top-1 right-5 min-w-[16px] h-4 px-1 rounded-full bg-[#D95D39] text-white text-[10px] font-extrabold flex items-center justify-center">
+                {unreadCount}
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('PROFILE')}
+            className={`flex flex-col items-center justify-center py-1.5 rounded-2xl text-[11px] font-bold transition cursor-pointer ${
+              activeTab === 'PROFILE'
+                ? 'bg-orange-50 text-[#D95D39]'
+                : 'text-stone-500 hover:text-stone-800'
+            }`}
+          >
+            <User className="w-5 h-5 mb-0.5" />
+            <span>{t.navProfile}</span>
+          </button>
+        </nav>
+
+        {/* NAUJO UŽSIĖMIMO IR REDAGAVIMO MODALAS */}
+        {isNewModalOpen && (
+          <div
+            role="dialog"
+            aria-modal="true"
+            className="absolute inset-0 z-50 bg-stone-950/45 backdrop-blur-xs flex items-end sm:items-center justify-center p-3"
+          >
+            <form
+              onSubmit={handleSaveActivity}
+              className="w-full bg-white rounded-3xl p-5 shadow-2xl border border-stone-200 space-y-3 max-h-[92%] overflow-y-auto"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <h2 className="text-base font-extrabold text-[#1C1917]">
+                    {editingActivityId ? t.modalEditTitle : t.modalTitle}
+                  </h2>
+                  <p className="text-xs text-stone-500">
+                    {editingActivityId ? t.modalEditSub : t.modalSub}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsNewModalOpen(false);
+                    setEditingActivityId(null);
+                  }}
+                  className="p-1.5 rounded-full text-stone-400 hover:text-stone-800 hover:bg-stone-100 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {formError && (
+                <div className="p-2.5 rounded-2xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-700">
+                  {formError}
+                </div>
+              )}
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block text-[11px] font-bold text-stone-600 mb-1">
+                    {t.mPostLang}
+                  </label>
+                  <div className="grid grid-cols-2 bg-stone-100 p-1 rounded-2xl">
+                    <button
+                      type="button"
+                      onClick={() => setNewPostLang('lt')}
+                      className={`py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
+                        newPostLang === 'lt' ? 'bg-[#1C1917] text-white' : 'text-stone-600'
+                      }`}
+                    >
+                      LT 🇱🇹
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setNewPostLang('en')}
+                      className={`py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
+                        newPostLang === 'en' ? 'bg-[#1C1917] text-white' : 'text-stone-600'
+                      }`}
+                    >
+                      EN 🇬🇧
+                    </button>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-stone-600 mb-1">
+                    {t.mMaxSpots}
+                  </label>
+                  <input
+                    type="number"
+                    min={2}
+                    max={30}
+                    value={newMaxSpots}
+                    onChange={(e) => setNewMaxSpots(e.target.value)}
+                    className="w-full px-3 py-2 rounded-2xl bg-stone-100 text-xs font-bold text-[#1C1917] outline-none"
+                  />
+                </div>
+              </div>
+
+              {/* Kategorijos pasirinkimas su spalvomis */}
+              <div>
+                <label className="block text-[11px] font-bold text-stone-600 mb-1">
+                  {t.mCategory}
+                </label>
+                <div className="flex flex-wrap gap-1.5">
+                  {CATEGORIES.filter((c) => c.id !== 'all').map((cat) => {
+                    const active = newCategory === cat.id;
+                    return (
+                      <button
+                        key={cat.id}
+                        type="button"
+                        onClick={() => setNewCategory(cat.id)}
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-[11px] font-bold border transition cursor-pointer ${
+                          active ? cat.pillActive : cat.pillIdle
+                        }`}
+                      >
+                        <span
+                          className={`w-2 h-2 rounded-full ${
+                            active ? 'bg-white' : cat.dot
+                          }`}
+                        />
+                        <span>{cat[lang]}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Kalendoriaus data, laikas ir trukmė (kelios minutės arba kelios dienos) */}
+              <div className="p-3 rounded-2xl bg-[#FAF8F5] border border-stone-200/80 space-y-2.5">
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="flex items-center gap-1 text-[11px] font-bold text-stone-600 mb-1">
+                      <Calendar className="w-3 h-3 text-[#D95D39]" />
+                      <span>{t.mStartDate}</span>
+                    </label>
+                    <input
+                      type="date"
+                      value={newStartDate}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setNewStartDate(val);
+                        if (newEndDate < val) {
+                          setNewEndDate(addDaysIso(val, 1));
+                        }
+                      }}
+                      className="w-full px-2.5 py-2 rounded-xl bg-white border border-stone-200 text-xs font-semibold text-[#1C1917] outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="flex items-center gap-1 text-[11px] font-bold text-stone-600 mb-1">
+                      <Clock className="w-3 h-3 text-[#D95D39]" />
+                      <span>{t.mStartTime}</span>
+                    </label>
+                    <input
+                      type="time"
+                      value={newStartTime}
+                      onChange={(e) => setNewStartTime(e.target.value)}
+                      className="w-full px-2.5 py-2 rounded-xl bg-white border border-stone-200 text-xs font-semibold text-[#1C1917] outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-stone-600 mb-1">
+                    {t.mDuration}
+                  </label>
+                  <select
+                    value={newDurationId}
+                    onChange={(e) => setNewDurationId(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl bg-white border border-stone-200 text-xs font-semibold text-[#1C1917] outline-none"
+                  >
+                    {DURATION_OPTIONS.map((opt) => (
+                      <option key={opt.id} value={opt.id}>
+                        {opt[lang]}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {newDurationId === 'multiday' && (
+                  <div>
+                    <label className="block text-[11px] font-bold text-stone-600 mb-1">
+                      {t.mEndDate}
+                    </label>
+                    <input
+                      type="date"
+                      min={newStartDate}
+                      value={newEndDate}
+                      onChange={(e) => setNewEndDate(e.target.value)}
+                      className="w-full px-2.5 py-2 rounded-xl bg-white border border-stone-200 text-xs font-semibold text-[#1C1917] outline-none"
+                    />
+                  </div>
+                )}
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-stone-600 mb-1">
+                  {t.mTitle} *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={newTitle}
+                  onChange={(e) => {
+                    setNewTitle(e.target.value);
+                    if (formError) setFormError('');
+                  }}
+                  placeholder={t.mTitlePh}
+                  className="w-full px-3.5 py-2.5 rounded-2xl bg-stone-100 text-xs text-[#1C1917] placeholder:text-stone-400 outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-stone-600 mb-1">
+                  {t.mAddress}
+                </label>
+                <input
+                  type="text"
+                  value={newAddress}
+                  onChange={(e) => setNewAddress(e.target.value)}
+                  placeholder={t.mAddressPh}
+                  className="w-full px-3.5 py-2.5 rounded-2xl bg-stone-100 text-xs text-[#1C1917] placeholder:text-stone-400 outline-none"
+                />
+                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-1.5">
+                  {QUICK_STREET_PRESETS.map((street) => (
+                    <button
+                      key={street}
+                      type="button"
+                      onClick={() => setNewAddress(street)}
+                      className="px-2.5 py-1 rounded-full bg-[#FAF8F5] hover:bg-orange-50 border border-stone-200 text-[10px] font-semibold text-stone-600 whitespace-nowrap cursor-pointer"
+                    >
+                      {street.replace(', Vilnius', '')}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-stone-600 mb-1">
+                  {t.mDesc}
+                </label>
+                <textarea
+                  rows={3}
+                  value={newDesc}
+                  onChange={(e) => setNewDesc(e.target.value)}
+                  placeholder={t.mDescPh}
+                  className="w-full px-3.5 py-2.5 rounded-2xl bg-stone-100 text-xs text-[#1C1917] placeholder:text-stone-400 outline-none resize-none"
+                />
+              </div>
+
+              <div className="pt-1 flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsNewModalOpen(false);
+                    setEditingActivityId(null);
+                  }}
+                  className="px-4 py-2.5 rounded-2xl bg-stone-100 text-stone-700 text-xs font-bold cursor-pointer"
+                >
+                  {t.mCancel}
+                </button>
+                <button
+                  type="submit"
+                  disabled={isGeocoding}
+                  className="px-5 py-2.5 rounded-2xl bg-[#D95D39] hover:bg-[#c24d2b] disabled:opacity-60 text-white text-xs font-bold shadow-sm cursor-pointer"
+                >
+                  {isGeocoding
+                    ? t.publishing
+                    : editingActivityId
+                    ? t.mSaveChanges
+                    : t.mPublish}
+                </button>
+              </div>
+            </form>
+          </div>
+        )}
+      </div>
     </div>
   );
 }
