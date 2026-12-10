@@ -584,7 +584,24 @@ function formatDistance(meters) {
   return `${(meters / 1000).toFixed(1)} km`;
 }
 
+function getRuntimeEnvMap() {
+  const procEnv =
+    typeof globalThis !== 'undefined' && globalThis.process && globalThis.process.env
+      ? globalThis.process.env
+      : {};
+  const winEnv =
+    typeof window !== 'undefined' && window.__ENV__ && typeof window.__ENV__ === 'object'
+      ? window.__ENV__
+      : {};
+  return { ...procEnv, ...winEnv };
+}
+
 function resolveGoogleMapsApiKey() {
+  const env = getRuntimeEnvMap();
+  const envKey = env.VITE_GOOGLE_MAPS_API_KEY || env.REACT_APP_GOOGLE_MAPS_API_KEY || '';
+  if (envKey && String(envKey).trim()) {
+    return String(envKey).trim();
+  }
   if (typeof window !== 'undefined') {
     const winKey =
       window.__GOOGLE_MAPS_API_KEY__ ||
@@ -601,11 +618,18 @@ function resolveGoogleMapsApiKey() {
 }
 
 function resolveOAuthConfig() {
+  const env = getRuntimeEnvMap();
   const defaults = {
-    supabaseUrl: '',
-    supabaseAnonKey: '',
-    googleClientId: '',
-    facebookAppId: ''
+    supabaseUrl: String(env.VITE_SUPABASE_URL || env.REACT_APP_SUPABASE_URL || '').trim(),
+    supabaseAnonKey: String(
+      env.VITE_SUPABASE_ANON_KEY || env.REACT_APP_SUPABASE_ANON_KEY || ''
+    ).trim(),
+    googleClientId: String(
+      env.VITE_GOOGLE_CLIENT_ID || env.REACT_APP_GOOGLE_CLIENT_ID || ''
+    ).trim(),
+    facebookAppId: String(
+      env.VITE_FACEBOOK_APP_ID || env.REACT_APP_FACEBOOK_APP_ID || ''
+    ).trim()
   };
   if (typeof window === 'undefined') return defaults;
 
@@ -622,23 +646,30 @@ function resolveOAuthConfig() {
 
   return {
     supabaseUrl: String(
-      fromWin.supabaseUrl || window.__VITE_SUPABASE_URL__ || fromStorage.supabaseUrl || ''
+      fromWin.supabaseUrl ||
+        window.__VITE_SUPABASE_URL__ ||
+        defaults.supabaseUrl ||
+        fromStorage.supabaseUrl ||
+        ''
     ).trim(),
     supabaseAnonKey: String(
       fromWin.supabaseAnonKey ||
         window.__VITE_SUPABASE_ANON_KEY__ ||
+        defaults.supabaseAnonKey ||
         fromStorage.supabaseAnonKey ||
         ''
     ).trim(),
     googleClientId: String(
       fromWin.googleClientId ||
         window.__VITE_GOOGLE_CLIENT_ID__ ||
+        defaults.googleClientId ||
         fromStorage.googleClientId ||
         ''
     ).trim(),
     facebookAppId: String(
       fromWin.facebookAppId ||
         window.__VITE_FACEBOOK_APP_ID__ ||
+        defaults.facebookAppId ||
         fromStorage.facebookAppId ||
         ''
     ).trim()
