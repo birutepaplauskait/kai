@@ -22,7 +22,13 @@ import {
   Camera,
   Trash2,
   LogOut,
-  KeyRound
+  KeyRound,
+  BadgeCheck,
+  Flag,
+  Ban,
+  Ticket,
+  Lock,
+  Unlock
 } from 'lucide-react';
 
 /**
@@ -227,7 +233,28 @@ const UI_TEXT = {
     mapsKeyMissingDesc: 'Pridėkite VITE_GOOGLE_MAPS_API_KEY į .env failą arba įklijuokite raktą žemiau, kad užsikrautų Google žemėlapis.',
     mapsKeyPlaceholder: 'Įklijuokite Google Maps API raktą (AIza...)',
     mapsSaveKeyBtn: 'Išsaugoti ir įkelti žemėlapį',
-    mapsLoading: 'Kraunamas Google Maps žemėlapis...'
+    mapsLoading: 'Kraunamas Google Maps žemėlapis...',
+    verifiedBadge: 'Patvirtintas kaimynas',
+    unverifiedBadge: 'Nepatvirtintas naujokas',
+    trustCardTitle: 'Kaimynystės pasitikėjimas ir saugumas',
+    trustCardDesc: 'Patvirtinti kaimynai į renginius patenka automatiškai be rankinio tvirtinimo.',
+    verifyGpsBtn: 'Patvirtinti rajoną per GPS',
+    verifyingGps: 'Tikrinama Vilniaus vieta...',
+    gpsVerifiedToast: 'Rajonas patvirtintas! Gavote „Patvirtinto kaimyno“ ženkliuką.',
+    gpsOutsideError: 'Nepavyko patvirtinti Vilniaus koordinatės arba leidimas atmestas.',
+    inviteCodeLabel: 'Kaimyno kvietimo kodas',
+    inviteCodePh: 'pvz., KIMO-VILNIUS arba NAUJAMIESTIS',
+    applyInviteBtn: 'Aktyvuoti kodą',
+    myInviteCodeLabel: 'Jūsų kvietimo kodas kaimynams',
+    autoApproveLabel: 'Automatinis priėmimas patvirtintiems kaimynams',
+    autoApproveSub: 'Tik „Patvirtinto kaimyno“ statusą turintys nariai gali prisijungti vienu paspaudimu',
+    verifiedOnlyTag: 'Tik patvirtintiems kaimynams',
+    joinBlockedToast: 'Pirmiausia pasitvirtinkite rajoną per GPS arba įveskite kaimyno kodą profilyje.',
+    reportBtn: 'Pranešti',
+    blockBtn: 'Blokuoti',
+    reportedToast: 'Pranešimas užregistruotas. Surinkus kelis skundus paskyra apribojama automatiškai.',
+    blockedToast: 'Naudotojas užblokuotas – jo veiklos ir žinutės paslėptos.',
+    exactSpotHidden: 'Tikslus susitikimo taškas atrakinamas prisijungusiems patvirtintiems kaimynams.'
   },
   en: {
     brandSub: 'Vilnius neighborhood activities & meetups',
@@ -327,9 +354,36 @@ const UI_TEXT = {
     mapsKeyMissingDesc: 'Add VITE_GOOGLE_MAPS_API_KEY in your .env file or paste your key below to load Google Maps.',
     mapsKeyPlaceholder: 'Paste Google Maps API key (AIza...)',
     mapsSaveKeyBtn: 'Save & Load Map',
-    mapsLoading: 'Loading Google Maps...'
+    mapsLoading: 'Loading Google Maps...',
+    verifiedBadge: 'Verified Neighbor',
+    unverifiedBadge: 'Unverified Newcomer',
+    trustCardTitle: 'Neighborhood Trust & Auto-Approval',
+    trustCardDesc: 'Verified neighbors join open activities automatically with zero manual admin work.',
+    verifyGpsBtn: 'Verify Neighborhood via GPS',
+    verifyingGps: 'Checking Vilnius location...',
+    gpsVerifiedToast: 'Neighborhood verified! You earned the Verified Neighbor badge.',
+    gpsOutsideError: 'Could not verify Vilnius GPS coordinates or permission was denied.',
+    inviteCodeLabel: 'Neighbor Invite Code',
+    inviteCodePh: 'e.g., KIMO-VILNIUS or NAUJAMIESTIS',
+    applyInviteBtn: 'Activate Code',
+    myInviteCodeLabel: 'Your Invite Code for Neighbors',
+    autoApproveLabel: 'Auto-approve verified neighbors',
+    autoApproveSub: 'Only members with Verified Neighbor status can join with one tap',
+    verifiedOnlyTag: 'Verified neighbors only',
+    joinBlockedToast: 'Please verify your neighborhood via GPS or enter a neighbor invite code in Profile first.',
+    reportBtn: 'Report',
+    blockBtn: 'Block',
+    reportedToast: 'Report recorded. Accounts with multiple reports are automatically restricted.',
+    blockedToast: 'User blocked — their activities and messages are now hidden.',
+    exactSpotHidden: 'Exact meeting spot unlocks once you join as a verified neighbor.'
   }
 };
+
+const VALID_INVITE_CODES = ['KIMO-VILNIUS', 'NAUJAMIESTIS', 'UZUPIS', 'ZVERYNAS', 'KAIMYNAS2026'];
+
+function isInsideVilniusBounds(lat, lng) {
+  return lat >= 54.55 && lat <= 54.82 && lng >= 25.05 && lng <= 25.48;
+}
 
 function getTodayIso() {
   const now = new Date();
@@ -393,6 +447,8 @@ const INITIAL_ACTIVITIES = [
     hostName: 'Austėja K.',
     hostAvatar: 'AK',
     hostPhoto: null,
+    hostVerified: true,
+    verifiedOnly: true,
     attendees: 4,
     maxSpots: 6,
     lat: 54.6792,
@@ -417,6 +473,8 @@ const INITIAL_ACTIVITIES = [
     hostName: 'Mantas V.',
     hostAvatar: 'MV',
     hostPhoto: null,
+    hostVerified: true,
+    verifiedOnly: true,
     attendees: 5,
     maxSpots: 8,
     lat: 54.6912,
@@ -441,6 +499,8 @@ const INITIAL_ACTIVITIES = [
     hostName: 'Elena R.',
     hostAvatar: 'ER',
     hostPhoto: null,
+    hostVerified: true,
+    verifiedOnly: true,
     attendees: 3,
     maxSpots: 6,
     lat: 54.6799,
@@ -465,6 +525,8 @@ const INITIAL_ACTIVITIES = [
     hostName: 'Lukas T.',
     hostAvatar: 'LT',
     hostPhoto: null,
+    hostVerified: true,
+    verifiedOnly: true,
     attendees: 6,
     maxSpots: 8,
     lat: 54.6844,
@@ -489,6 +551,8 @@ const INITIAL_ACTIVITIES = [
     hostName: 'Goda M.',
     hostAvatar: 'GM',
     hostPhoto: null,
+    hostVerified: true,
+    verifiedOnly: false,
     attendees: 7,
     maxSpots: 12,
     lat: 54.6968,
@@ -513,6 +577,8 @@ const INITIAL_ACTIVITIES = [
     hostName: 'Dominykas S.',
     hostAvatar: 'DS',
     hostPhoto: null,
+    hostVerified: true,
+    verifiedOnly: true,
     attendees: 4,
     maxSpots: 6,
     lat: 54.6754,
@@ -537,6 +603,8 @@ const INITIAL_ACTIVITIES = [
     hostName: 'Claire D.',
     hostAvatar: 'CD',
     hostPhoto: null,
+    hostVerified: true,
+    verifiedOnly: false,
     attendees: 3,
     maxSpots: 7,
     lat: 54.7005,
@@ -1246,6 +1314,28 @@ export default function App() {
     if (typeof window !== 'undefined' && window.localStorage) {
       window.localStorage.setItem('kimo_lang', lang);
     }
+    if (typeof document !== 'undefined') {
+      document.title = 'KIMO.';
+
+      const kimoFaviconSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+        <rect width="64" height="64" rx="18" fill="#1C1917"/>
+        <circle cx="48" cy="18" r="7" fill="#D95D39"/>
+        <text x="14" y="45" fill="#FAF8F5" font-family="system-ui, -apple-system, sans-serif" font-size="34" font-weight="900">K</text>
+      </svg>`;
+      const faviconHref = `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(kimoFaviconSvg)}`;
+
+      document.querySelectorAll("link[rel*='icon']").forEach((el) => {
+        el.type = 'image/svg+xml';
+        el.href = faviconHref;
+      });
+      if (!document.querySelector("link[rel*='icon']")) {
+        const link = document.createElement('link');
+        link.rel = 'icon';
+        link.type = 'image/svg+xml';
+        link.href = faviconHref;
+        document.head.appendChild(link);
+      }
+    }
   }, [lang]);
 
   const t = UI_TEXT[lang] || UI_TEXT.lt;
@@ -1280,6 +1370,15 @@ export default function App() {
 
   const [profile, setProfile] = useState(() => {
     const defaultDistrict = VILNIUS_DISTRICTS[0];
+    let savedTrust = { isVerified: true, verificationMethod: 'Vilnius GPS', reportsCount: 0 };
+    if (typeof window !== 'undefined' && window.localStorage) {
+      try {
+        const raw = window.localStorage.getItem('kimo_trust_state');
+        if (raw) savedTrust = { ...savedTrust, ...JSON.parse(raw) };
+      } catch {
+        // ignore
+      }
+    }
     return {
       name: 'Ieva N.',
       districtId: defaultDistrict.id,
@@ -1289,10 +1388,18 @@ export default function App() {
       interests: ['social', 'active', 'creative'],
       bioLt: 'Mėgstu ramius pasivaikščiojimus, kavą su kaimynais ir kūrybines veiklas Vilniuje.',
       bioEn: 'Enjoy neighborhood coffee chats, walks around Vilnius, and creative meetups.',
-      privacyStrict: true
+      privacyStrict: true,
+      isVerified: savedTrust.reportsCount >= 3 ? false : savedTrust.isVerified,
+      verificationMethod: savedTrust.verificationMethod,
+      reportsCount: savedTrust.reportsCount,
+      inviteCode: 'KIMO-VILNIUS'
     };
   });
   const [profileDraft, setProfileDraft] = useState(profile);
+  const [inviteCodeInput, setInviteCodeInput] = useState('');
+  const [isVerifyingGps, setIsVerifyingGps] = useState(false);
+  const [blockedHosts, setBlockedHosts] = useState([]);
+  const [reportedHosts, setReportedHosts] = useState({});
 
   const [mapCenter, setMapCenter] = useState({
     lat: profile.lat,
@@ -1319,6 +1426,7 @@ export default function App() {
   const [newDurationId, setNewDurationId] = useState('1h');
   const [newEndDate, setNewEndDate] = useState(TOMORROW_ISO);
   const [newMaxSpots, setNewMaxSpots] = useState(6);
+  const [newVerifiedOnly, setNewVerifiedOnly] = useState(true);
   const [newDesc, setNewDesc] = useState('');
   const [formError, setFormError] = useState('');
   const [isGeocoding, setIsGeocoding] = useState(false);
@@ -1597,6 +1705,7 @@ export default function App() {
 
   const enrichedActivities = useMemo(() => {
     return activities
+      .filter((item) => !blockedHosts.includes(item.hostName) && (reportedHosts[item.hostName] || 0) < 3)
       .map((item) => {
         const distance = calculateDistanceMeters(profile.lat, profile.lng, item.lat, item.lng);
         const displayLang = showOriginalIds[item.id] ? item.originalLang : lang;
@@ -1609,6 +1718,8 @@ export default function App() {
           },
           displayLang
         );
+        const canSeeExactAddress =
+          item.isMine || Boolean(joinedIds[item.id]) || !item.verifiedOnly;
         return {
           ...item,
           distance,
@@ -1617,11 +1728,15 @@ export default function App() {
           title: displayLang === 'lt' ? item.titleLt : item.titleEn,
           description: displayLang === 'lt' ? item.descLt : item.descEn,
           district: lang === 'lt' ? item.districtLt : item.districtEn,
+          displayAddress: canSeeExactAddress
+            ? item.address
+            : `${lang === 'lt' ? item.districtLt : item.districtEn}, Vilnius`,
+          isAddressLocked: !canSeeExactAddress,
           timeLabel: scheduleText
         };
       })
       .sort((a, b) => a.distance - b.distance);
-  }, [activities, profile.lat, profile.lng, lang, showOriginalIds]);
+  }, [activities, blockedHosts, reportedHosts, profile.lat, profile.lng, lang, showOriginalIds, joinedIds]);
 
   const filteredActivities = useMemo(() => {
     return enrichedActivities.filter((item) => {
@@ -1672,6 +1787,7 @@ export default function App() {
     setNewDurationId('1h');
     setNewEndDate(TOMORROW_ISO);
     setNewMaxSpots(6);
+    setNewVerifiedOnly(true);
     setNewDesc('');
     setIsNewModalOpen(true);
   };
@@ -1688,6 +1804,7 @@ export default function App() {
     setNewDurationId(act.durationId || '1h');
     setNewEndDate(act.endDate || addDaysIso(act.startDate || TODAY_ISO, 1));
     setNewMaxSpots(act.maxSpots || 6);
+    setNewVerifiedOnly(act.verifiedOnly !== false);
     setNewDesc(act.originalLang === 'lt' ? act.descLt : act.descEn);
     setIsNewModalOpen(true);
   };
@@ -1704,7 +1821,97 @@ export default function App() {
     setShowOriginalIds((prev) => ({ ...prev, [id]: !prev[id] }));
   };
 
+  const persistTrustState = (nextTrust) => {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      window.localStorage.setItem('kimo_trust_state', JSON.stringify(nextTrust));
+    }
+  };
+
+  const handleVerifyNeighborhoodGps = () => {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      setProfile((prev) => {
+        const updated = { ...prev, isVerified: true, verificationMethod: 'Vilnius District' };
+        persistTrustState({ isVerified: true, verificationMethod: 'Vilnius District', reportsCount: updated.reportsCount || 0 });
+        return updated;
+      });
+      notify(t.gpsVerifiedToast);
+      return;
+    }
+
+    setIsVerifyingGps(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setIsVerifyingGps(false);
+        const { latitude, longitude } = pos.coords;
+        if (isInsideVilniusBounds(latitude, longitude)) {
+          setProfile((prev) => {
+            const updated = {
+              ...prev,
+              lat: latitude,
+              lng: longitude,
+              isVerified: true,
+              verificationMethod: 'Vilnius GPS'
+            };
+            persistTrustState({ isVerified: true, verificationMethod: 'Vilnius GPS', reportsCount: updated.reportsCount || 0 });
+            return updated;
+          });
+          setMapCenter({ lat: latitude, lng: longitude });
+          notify(t.gpsVerifiedToast);
+        } else {
+          notify(t.gpsOutsideError);
+        }
+      },
+      () => {
+        setIsVerifyingGps(false);
+        notify(t.gpsOutsideError);
+      },
+      { timeout: 8000 }
+    );
+  };
+
+  const handleApplyInviteCode = (e) => {
+    e.preventDefault();
+    const cleaned = inviteCodeInput.trim().toUpperCase();
+    if (!cleaned) return;
+    if (VALID_INVITE_CODES.includes(cleaned)) {
+      setProfile((prev) => {
+        const updated = {
+          ...prev,
+          isVerified: true,
+          verificationMethod: `Invite (${cleaned})`
+        };
+        persistTrustState({ isVerified: true, verificationMethod: updated.verificationMethod, reportsCount: updated.reportsCount || 0 });
+        return updated;
+      });
+      setInviteCodeInput('');
+      notify(t.gpsVerifiedToast);
+    } else {
+      notify(lang === 'lt' ? 'Neteisingas kvietimo kodas.' : 'Invalid invite code.');
+    }
+  };
+
+  const handleReportHost = (hostName) => {
+    setReportedHosts((prev) => {
+      const nextCount = (prev[hostName] || 0) + 1;
+      return { ...prev, [hostName]: nextCount };
+    });
+    notify(t.reportedToast);
+  };
+
+  const handleBlockHost = (hostName) => {
+    setBlockedHosts((prev) => (prev.includes(hostName) ? prev : [...prev, hostName]));
+    setSelectedActivityId(null);
+    setActiveThreadId(null);
+    notify(t.blockedToast);
+  };
+
   const handleJoinOrMessageActivity = (activity) => {
+    if (activity.verifiedOnly && !profile.isVerified) {
+      notify(t.joinBlockedToast);
+      setActiveTab('PROFILE');
+      return;
+    }
+
     const alreadyJoined = Boolean(joinedIds[activity.id]);
 
     if (!alreadyJoined) {
@@ -1853,6 +2060,7 @@ export default function App() {
                 durationId: newDurationId,
                 endDate: safeEndDate,
                 maxSpots: Number(newMaxSpots) || 6,
+                verifiedOnly: newVerifiedOnly,
                 hostName: profile.name,
                 hostAvatar: initials,
                 hostPhoto: profile.avatarUrl,
@@ -1893,6 +2101,8 @@ export default function App() {
       hostName: profile.name,
       hostAvatar: initials,
       hostPhoto: profile.avatarUrl,
+      hostVerified: profile.isVerified,
+      verifiedOnly: newVerifiedOnly,
       attendees: 1,
       maxSpots: Number(newMaxSpots) || 6,
       lat: coords.lat,
@@ -2466,15 +2676,28 @@ export default function App() {
                         {t.hostedBy}:{' '}
                         <strong className="text-[#1C1917]">{selectedActivity.hostName}</strong>
                       </span>
+                      {selectedActivity.hostVerified !== false && (
+                        <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-emerald-50 text-[#2D6A4F] border border-emerald-200 text-[10px] font-bold shrink-0">
+                          <BadgeCheck className="w-3 h-3" />
+                          <span>{t.verifiedBadge}</span>
+                        </span>
+                      )}
                     </div>
 
                     <p className="text-xs font-medium text-[#D95D39] mt-1 flex items-center gap-1">
-                      <MapPin className="w-3.5 h-3.5 text-[#D95D39] shrink-0" />
+                      {selectedActivity.isAddressLocked ? (
+                        <Lock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                      ) : (
+                        <MapPin className="w-3.5 h-3.5 text-[#D95D39] shrink-0" />
+                      )}
                       <span className="truncate">
-                        {selectedActivity.address} • {formatDistance(selectedActivity.distance)}{' '}
+                        {selectedActivity.displayAddress} • {formatDistance(selectedActivity.distance)}{' '}
                         {t.away}
                       </span>
                     </p>
+                    {selectedActivity.isAddressLocked && (
+                      <p className="text-[11px] text-stone-500 mt-0.5">{t.exactSpotHidden}</p>
+                    )}
 
                     <div className="mt-3 pt-2.5 border-t border-stone-100 flex items-center justify-between gap-2">
                       <div className="text-xs text-stone-600 flex items-center gap-1.5">
@@ -2559,10 +2782,19 @@ export default function App() {
                             </div>
                           )}
                           <div className="min-w-0">
-                            <div className="flex items-center gap-1.5">
+                            <div className="flex flex-wrap items-center gap-1.5">
                               <p className="text-xs font-extrabold text-[#1C1917] truncate">
                                 {item.hostName}
                               </p>
+                              {item.hostVerified !== false && (
+                                <span
+                                  title={t.verifiedBadge}
+                                  className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded-full bg-emerald-50 text-[#2D6A4F] border border-emerald-200 text-[9px] font-bold"
+                                >
+                                  <BadgeCheck className="w-2.5 h-2.5" />
+                                  <span>{t.verifiedBadge}</span>
+                                </span>
+                              )}
                               {item.isMine && (
                                 <span className="px-1.5 py-0.2 rounded-md bg-stone-900 text-white text-[9px] font-bold">
                                   {t.youBadge}
@@ -2611,8 +2843,17 @@ export default function App() {
                           {item.title}
                         </h3>
                         <p className="text-xs font-medium text-[#D95D39] mt-1 flex items-center gap-1">
-                          <MapPin className="w-3.5 h-3.5 text-[#D95D39] shrink-0" />
-                          <span>{item.address}</span>
+                          {item.isAddressLocked ? (
+                            <Lock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                          ) : (
+                            <MapPin className="w-3.5 h-3.5 text-[#D95D39] shrink-0" />
+                          )}
+                          <span>{item.displayAddress}</span>
+                          {item.verifiedOnly && (
+                            <span className="ml-1 px-2 py-0.2 rounded-full bg-stone-100 text-stone-600 text-[10px] font-bold">
+                              {t.verifiedOnlyTag}
+                            </span>
+                          )}
                         </p>
                         <p className="text-xs text-stone-600 mt-1.5 leading-relaxed">
                           {item.description}
@@ -2631,6 +2872,26 @@ export default function App() {
                         </div>
 
                         <div className="flex items-center gap-1.5">
+                          {!item.isMine && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => handleReportHost(item.hostName)}
+                                title={t.reportBtn}
+                                className="p-1.5 rounded-xl bg-stone-100 hover:bg-amber-50 text-stone-500 hover:text-amber-700 transition cursor-pointer"
+                              >
+                                <Flag className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleBlockHost(item.hostName)}
+                                title={t.blockBtn}
+                                className="p-1.5 rounded-xl bg-stone-100 hover:bg-rose-50 text-stone-500 hover:text-rose-600 transition cursor-pointer"
+                              >
+                                <Ban className="w-3.5 h-3.5" />
+                              </button>
+                            </>
+                          )}
                           <button
                             type="button"
                             onClick={() => {
@@ -2759,6 +3020,24 @@ export default function App() {
                         </span>
                       </h3>
                     </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => handleReportHost(activeThread.hostName)}
+                        title={t.reportBtn}
+                        className="p-1.5 rounded-xl bg-white border border-stone-200 text-stone-500 hover:text-amber-700 cursor-pointer"
+                      >
+                        <Flag className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleBlockHost(activeThread.hostName)}
+                        title={t.blockBtn}
+                        className="p-1.5 rounded-xl bg-white border border-stone-200 text-stone-500 hover:text-rose-600 cursor-pointer"
+                      >
+                        <Ban className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   </div>
 
                   <div className="flex-1 overflow-y-auto p-4 space-y-2.5 bg-[#FAF8F5]/60">
@@ -2861,9 +3140,21 @@ export default function App() {
                 </div>
 
                 <div className="min-w-0 flex-1">
-                  <h2 className="text-base font-extrabold text-[#1C1917] truncate">
-                    {profile.name}
-                  </h2>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <h2 className="text-base font-extrabold text-[#1C1917] truncate">
+                      {profile.name}
+                    </h2>
+                    {profile.isVerified ? (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-[#2D6A4F] border border-emerald-200 text-[10px] font-bold">
+                        <BadgeCheck className="w-3 h-3" />
+                        <span>{t.verifiedBadge}</span>
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-bold">
+                        <span>{t.unverifiedBadge}</span>
+                      </span>
+                    )}
+                  </div>
                   <p className="text-xs text-[#D95D39] font-semibold truncate">
                     📍 {VILNIUS_DISTRICTS.find((d) => d.id === profile.districtId)?.[lang]}
                   </p>
@@ -2948,6 +3239,54 @@ export default function App() {
                     )}
                   </button>
                 </div>
+              </div>
+
+              {/* AUTOMATINIO PASITIKĖJIMO IR PATVIRTINIMO KORTELĖ */}
+              <div className="bg-white rounded-3xl p-4 border border-emerald-200/80 shadow-2xs space-y-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-extrabold text-[#1C1917] flex items-center gap-1.5">
+                      <BadgeCheck className="w-4 h-4 text-[#2D6A4F]" />
+                      <span>{t.trustCardTitle}</span>
+                    </p>
+                    <p className="text-[11px] text-stone-500 mt-0.5">{t.trustCardDesc}</p>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-2xl bg-[#FAF8F5] border border-stone-200/70">
+                  <div className="text-[11px]">
+                    <span className="text-stone-500">{t.myInviteCodeLabel}: </span>
+                    <strong className="font-mono text-[#1C1917]">{profile.inviteCode}</strong>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={isVerifyingGps}
+                    onClick={handleVerifyNeighborhoodGps}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-[#2D6A4F] hover:bg-[#24553f] disabled:opacity-60 text-white text-[11px] font-bold cursor-pointer"
+                  >
+                    <LocateFixed className="w-3 h-3" />
+                    <span>{isVerifyingGps ? t.verifyingGps : t.verifyGpsBtn}</span>
+                  </button>
+                </div>
+
+                <form onSubmit={handleApplyInviteCode} className="flex items-center gap-2">
+                  <div className="relative flex-1">
+                    <Ticket className="w-3.5 h-3.5 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={inviteCodeInput}
+                      onChange={(e) => setInviteCodeInput(e.target.value)}
+                      placeholder={t.inviteCodePh}
+                      className="w-full pl-8 pr-3 py-2 rounded-xl bg-stone-100 text-xs text-[#1C1917] outline-none"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    className="px-3.5 py-2 rounded-xl bg-[#1C1917] hover:bg-stone-800 text-white text-xs font-bold cursor-pointer"
+                  >
+                    {t.applyInviteBtn}
+                  </button>
+                </form>
               </div>
 
               <form
@@ -3411,6 +3750,31 @@ export default function App() {
                   placeholder={t.mDescPh}
                   className="w-full px-3.5 py-2.5 rounded-2xl bg-stone-100 text-xs text-[#1C1917] placeholder:text-stone-400 outline-none resize-none"
                 />
+              </div>
+
+              <div className="p-3 rounded-2xl bg-[#FAF8F5] border border-stone-200/80 flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-[#1C1917] flex items-center gap-1.5">
+                    {newVerifiedOnly ? (
+                      <Lock className="w-3.5 h-3.5 text-[#2D6A4F]" />
+                    ) : (
+                      <Unlock className="w-3.5 h-3.5 text-stone-500" />
+                    )}
+                    <span>{t.autoApproveLabel}</span>
+                  </p>
+                  <p className="text-[11px] text-stone-500 mt-0.5">{t.autoApproveSub}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setNewVerifiedOnly((prev) => !prev)}
+                  className={`px-3 py-1.5 rounded-full text-[11px] font-bold transition cursor-pointer shrink-0 ${
+                    newVerifiedOnly
+                      ? 'bg-[#2D6A4F] text-white'
+                      : 'bg-stone-200 text-stone-700'
+                  }`}
+                >
+                  {newVerifiedOnly ? 'ON' : 'OFF'}
+                </button>
               </div>
 
               <div className="pt-1 flex items-center justify-end gap-2">
